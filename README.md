@@ -14,7 +14,7 @@ wardrobe-system/
     scripts/
       initDb.js        # 一键初始化数据库脚本
   frontend/            # Vue3 + Vite + Element Plus 前端
-  uploads/clothes/     # 衣物主图存储目录（内置 8 张示例图）
+  uploads/clothes/     # 衣物主图存储目录
   docs/                # ER 图、报告与演示素材目录
 ```
 
