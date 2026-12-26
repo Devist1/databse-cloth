@@ -14,7 +14,7 @@
           <span class="page-subtitle-en">Collection</span>
         </div>
         <div class="collection-meta">
-          <span>共 {{ items.length }} 件</span>
+          <span>共 {{ total }} 件</span>
         </div>
       </div>
 
@@ -51,7 +51,7 @@
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item
-                      v-for="st in STATUSES"
+                      v-for="st in statuses"
                       :key="st"
                       :command="st"
                       :class="{ 'is-active-status': item.status === st }"
@@ -88,6 +88,16 @@
           </div>
         </article>
       </div>
+
+      <div v-if="!loading && total > pageSize" class="pagination-bar">
+        <el-pagination
+          layout="prev, pager, next, total"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          @current-change="onPageChange"
+        />
+      </div>
     </section>
   </div>
 </template>
@@ -100,26 +110,37 @@ import FilterRail from '../components/FilterRail.vue';
 import GarmentPhoto from '../components/GarmentPhoto.vue';
 import { clothesApi } from '../api';
 import {
-  STATUSES,
   buildActivePills,
   buildFilterQueryParams,
   createEmptyFilters,
   getAllTags,
   statusBadgeClass
 } from '../constants/options';
+import { useMeta } from '../composables/useMeta';
 
 const router = useRouter();
 const filters = reactive(createEmptyFilters());
 const items = ref([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(12);
 const loading = ref(false);
 let fetchTimer = null;
+
+const { statuses, loadMeta } = useMeta();
 
 const activePills = computed(() => buildActivePills(filters));
 
 async function fetchClothes() {
   loading.value = true;
   try {
-    items.value = await clothesApi.list(buildFilterQueryParams(filters));
+    const data = await clothesApi.list({
+      ...buildFilterQueryParams(filters),
+      page: page.value,
+      pageSize: pageSize.value
+    });
+    items.value = data.list || [];
+    total.value = data.total || 0;
   } catch (err) {
     ElMessage.error(err.message);
   } finally {
@@ -128,12 +149,19 @@ async function fetchClothes() {
 }
 
 function scheduleFetch() {
+  page.value = 1;
   clearTimeout(fetchTimer);
   fetchTimer = setTimeout(fetchClothes, 180);
 }
 
+function onPageChange(p) {
+  page.value = p;
+  fetchClothes();
+}
+
 function resetFilters() {
   Object.assign(filters, createEmptyFilters());
+  page.value = 1;
   fetchClothes();
 }
 
@@ -145,6 +173,7 @@ function removePill(pill) {
     const idx = arr.indexOf(pill.value);
     if (idx >= 0) arr.splice(idx, 1);
   }
+  page.value = 1;
   fetchClothes();
 }
 
@@ -166,5 +195,16 @@ function openDetail(id) {
   router.push(`/clothes/${id}`);
 }
 
-onMounted(fetchClothes);
+onMounted(() => {
+  loadMeta();
+  fetchClothes();
+});
 </script>
+
+<style scoped>
+.pagination-bar {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+</style>

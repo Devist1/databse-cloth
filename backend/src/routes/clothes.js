@@ -7,6 +7,7 @@ const {
   hydrateOutfits,
   syncClothingTags
 } = require('../utils/formatters');
+const { removeImageFile } = require('../utils/storage');
 
 const router = express.Router();
 
@@ -25,65 +26,99 @@ function appendTagGroupCondition(where, params, values, tagType) {
   params.push(tagType, ...values);
 }
 
+function buildListWhere(query) {
+  const keyword = String(query.keyword || '').trim();
+  const categories = parseCsvParam(query.categories);
+  const seasonTags = parseCsvParam(query.seasonTags);
+  const styleTags = parseCsvParam(query.styleTags);
+  const occasionTags = parseCsvParam(query.occasionTags);
+  const preferenceTags = parseCsvParam(query.preferenceTags);
+  const customTags = parseCsvParam(query.customTags);
+  const colors = parseCsvParam(query.colors);
+  const statuses = parseCsvParam(query.statuses);
+
+  const where = [];
+  const params = [];
+
+  if (keyword) {
+    where.push(
+      `(
+        cs.clothing_name LIKE CONCAT('%', ?, '%')
+        OR cs.color LIKE CONCAT('%', ?, '%')
+        OR COALESCE(cs.brand, '') LIKE CONCAT('%', ?, '%')
+        OR cs.category_name LIKE CONCAT('%', ?, '%')
+        OR EXISTS (
+          SELECT 1 FROM clothing_tag ct
+          INNER JOIN tag t ON ct.tag_id = t.tag_id
+          WHERE ct.clothing_id = cs.clothing_id
+            AND t.tag_name LIKE CONCAT('%', ?, '%')
+        )
+      )`
+    );
+    params.push(keyword, keyword, keyword, keyword, keyword);
+  }
+
+  if (categories.length) {
+    const ph = categories.map(() => '?').join(',');
+    where.push(`cs.category_name IN (${ph})`);
+    params.push(...categories);
+  }
+
+  appendTagGroupCondition(where, params, seasonTags, '季节');
+  appendTagGroupCondition(where, params, styleTags, '风格');
+  appendTagGroupCondition(where, params, occasionTags, '场合');
+  appendTagGroupCondition(where, params, preferenceTags, '喜欢程度');
+  appendTagGroupCondition(where, params, customTags, '自定义');
+
+  if (colors.length) {
+    const ph = colors.map(() => '?').join(',');
+    where.push(`cs.color IN (${ph})`);
+    params.push(...colors);
+  }
+
+  if (statuses.length) {
+    const ph = statuses.map(() => '?').join(',');
+    where.push(`cs.status IN (${ph})`);
+    params.push(...statuses);
+  }
+
+  return { where, params };
+}
+
 router.get('/', async (req, res, next) => {
   try {
-    const keyword = String(req.query.keyword || '').trim();
-    const categories = parseCsvParam(req.query.categories);
-    const seasonTags = parseCsvParam(req.query.seasonTags);
-    const styleTags = parseCsvParam(req.query.styleTags);
-    const occasionTags = parseCsvParam(req.query.occasionTags);
-    const preferenceTags = parseCsvParam(req.query.preferenceTags);
-    const statuses = parseCsvParam(req.query.statuses);
+    const { where, params } = buildListWhere(req.query);
+    const userId = req.user.userId;
 
-    const where = [];
-    const params = [];
+    where.push('cs.user_id = ?');
+    params.push(userId);
 
-    if (keyword) {
-      where.push(
-        `(
-          cs.clothing_name LIKE CONCAT('%', ?, '%')
-          OR cs.color LIKE CONCAT('%', ?, '%')
-          OR COALESCE(cs.brand, '') LIKE CONCAT('%', ?, '%')
-          OR cs.category_name LIKE CONCAT('%', ?, '%')
-          OR EXISTS (
-            SELECT 1 FROM clothing_tag ct
-            INNER JOIN tag t ON ct.tag_id = t.tag_id
-            WHERE ct.clothing_id = cs.clothing_id
-              AND t.tag_name LIKE CONCAT('%', ?, '%')
-          )
-        )`
-      );
-      params.push(keyword, keyword, keyword, keyword, keyword);
-    }
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 12));
+    const offset = (page - 1) * pageSize;
 
-    if (categories.length) {
-      const ph = categories.map(() => '?').join(',');
-      where.push(`cs.category_name IN (${ph})`);
-      params.push(...categories);
-    }
+    const whereClause = `WHERE ${where.join(' AND ')}`;
 
-    appendTagGroupCondition(where, params, seasonTags, '季节');
-    appendTagGroupCondition(where, params, styleTags, '风格');
-    appendTagGroupCondition(where, params, occasionTags, '场合');
-    appendTagGroupCondition(where, params, preferenceTags, '喜欢程度');
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM v_clothing_summary cs ${whereClause}`,
+      params
+    );
 
-    if (statuses.length) {
-      const ph = statuses.map(() => '?').join(',');
-      where.push(`cs.status IN (${ph})`);
-      params.push(...statuses);
-    }
-
-    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [rows] = await pool.query(
       `SELECT cs.*
        FROM v_clothing_summary cs
        ${whereClause}
-       ORDER BY cs.created_at DESC, cs.clothing_id DESC`,
-      params
+       ORDER BY cs.created_at DESC, cs.clothing_id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset]
     );
 
-    const items = await attachTagsToClothes(pool, rows);
-    res.json({ code: 0, message: 'ok', data: items });
+    const list = await attachTagsToClothes(pool, rows);
+    res.json({
+      code: 0,
+      message: 'ok',
+      data: { list, total: Number(total), page, pageSize }
+    });
   } catch (err) {
     next(err);
   }
@@ -98,8 +133,8 @@ router.get('/:id', async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      'SELECT * FROM v_clothing_summary WHERE clothing_id = ?',
-      [id]
+      'SELECT * FROM v_clothing_summary WHERE clothing_id = ? AND user_id = ?',
+      [id, req.user.userId]
     );
     if (!rows.length) {
       res.status(404).json({ code: 404, message: '衣物不存在' });
@@ -111,9 +146,9 @@ router.get('/:id', async (req, res, next) => {
       `SELECT o.*
        FROM outfit o
        INNER JOIN outfit_item oi ON o.outfit_id = oi.outfit_id
-       WHERE oi.clothing_id = ?
+       WHERE oi.clothing_id = ? AND o.user_id = ?
        ORDER BY o.updated_at DESC, o.outfit_id DESC`,
-      [id]
+      [id, req.user.userId]
     );
     const outfits = await hydrateOutfits(pool, outfitRows);
 
@@ -161,6 +196,12 @@ function validateClothingPayload(body) {
   return null;
 }
 
+function normalizePrice(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const num = Number(value);
+  return Number.isNaN(num) ? null : num;
+}
+
 router.post('/', async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
@@ -176,24 +217,20 @@ router.post('/', async (req, res, next) => {
       return;
     }
 
-    const priceVal =
-      req.body.price === '' || req.body.price === null || req.body.price === undefined
-        ? null
-        : Number(req.body.price);
-
     await conn.beginTransaction();
 
     const [insertRes] = await conn.query(
       `INSERT INTO clothing (
-        clothing_name, category_id, brand, color, size, price, image_url, status, description
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        user_id, clothing_name, category_id, brand, color, size, price, image_url, status, description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        req.user.userId,
         String(req.body.name).trim(),
         categoryId,
         req.body.brand ? String(req.body.brand).trim() : null,
         String(req.body.color).trim(),
         req.body.size ? String(req.body.size).trim() : 'M',
-        priceVal,
+        normalizePrice(req.body.price),
         req.body.imageUrl ? String(req.body.imageUrl).trim() : null,
         req.body.status || '在衣橱',
         req.body.description ? String(req.body.description).trim() : null
@@ -205,7 +242,10 @@ router.post('/', async (req, res, next) => {
 
     await conn.commit();
 
-    const [rows] = await pool.query('SELECT * FROM v_clothing_summary WHERE clothing_id = ?', [newId]);
+    const [rows] = await pool.query(
+      'SELECT * FROM v_clothing_summary WHERE clothing_id = ? AND user_id = ?',
+      [newId, req.user.userId]
+    );
     const [created] = await attachTagsToClothes(pool, rows);
     res.status(201).json({ code: 0, message: 'ok', data: created });
   } catch (err) {
@@ -231,7 +271,10 @@ router.put('/:id', async (req, res, next) => {
       return;
     }
 
-    const [[existing]] = await conn.query('SELECT clothing_id FROM clothing WHERE clothing_id = ?', [id]);
+    const [[existing]] = await conn.query(
+      'SELECT image_url FROM clothing WHERE clothing_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     if (!existing) {
       res.status(404).json({ code: 404, message: '衣物不存在' });
       return;
@@ -243,10 +286,7 @@ router.put('/:id', async (req, res, next) => {
       return;
     }
 
-    const priceVal =
-      req.body.price === '' || req.body.price === null || req.body.price === undefined
-        ? null
-        : Number(req.body.price);
+    const newImageUrl = req.body.imageUrl ? String(req.body.imageUrl).trim() : null;
 
     await conn.beginTransaction();
 
@@ -261,18 +301,19 @@ router.put('/:id', async (req, res, next) => {
            image_url = ?,
            status = ?,
            description = ?
-       WHERE clothing_id = ?`,
+       WHERE clothing_id = ? AND user_id = ?`,
       [
         String(req.body.name).trim(),
         categoryId,
         req.body.brand ? String(req.body.brand).trim() : null,
         String(req.body.color).trim(),
         req.body.size ? String(req.body.size).trim() : 'M',
-        priceVal,
-        req.body.imageUrl ? String(req.body.imageUrl).trim() : null,
+        normalizePrice(req.body.price),
+        newImageUrl,
         req.body.status || '在衣橱',
         req.body.description ? String(req.body.description).trim() : null,
-        id
+        id,
+        req.user.userId
       ]
     );
 
@@ -280,7 +321,14 @@ router.put('/:id', async (req, res, next) => {
 
     await conn.commit();
 
-    const [rows] = await pool.query('SELECT * FROM v_clothing_summary WHERE clothing_id = ?', [id]);
+    if (existing.image_url && existing.image_url !== newImageUrl) {
+      removeImageFile(existing.image_url);
+    }
+
+    const [rows] = await pool.query(
+      'SELECT * FROM v_clothing_summary WHERE clothing_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     const [updated] = await attachTagsToClothes(pool, rows);
     res.json({ code: 0, message: 'ok', data: updated });
   } catch (err) {
@@ -305,8 +353,8 @@ router.patch('/:id/status', async (req, res, next) => {
     }
 
     const [result] = await pool.query(
-      'UPDATE clothing SET status = ? WHERE clothing_id = ?',
-      [status, id]
+      'UPDATE clothing SET status = ? WHERE clothing_id = ? AND user_id = ?',
+      [status, id, req.user.userId]
     );
     if (result.affectedRows === 0) {
       res.status(404).json({ code: 404, message: '衣物不存在' });
@@ -328,24 +376,55 @@ router.delete('/:id', async (req, res, next) => {
       return;
     }
 
-    await conn.beginTransaction();
-
-    const [delRes] = await conn.query('DELETE FROM clothing WHERE clothing_id = ?', [id]);
-    if (delRes.affectedRows === 0) {
-      await conn.rollback();
+    const [[existing]] = await conn.query(
+      'SELECT image_url FROM clothing WHERE clothing_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
+    if (!existing) {
       res.status(404).json({ code: 404, message: '衣物不存在' });
       return;
     }
 
-    await conn.query(
-      `DELETE FROM outfit
-       WHERE NOT EXISTS (
-         SELECT 1 FROM outfit_item oi WHERE oi.outfit_id = outfit.outfit_id
-       )`
+    const [emptying] = await conn.query(
+      `SELECT o.outfit_id, o.outfit_name
+       FROM outfit o
+       INNER JOIN outfit_item oi ON o.outfit_id = oi.outfit_id
+       WHERE o.user_id = ?
+         AND o.outfit_id IN (
+           SELECT outfit_id FROM outfit_item WHERE clothing_id = ?
+         )
+       GROUP BY o.outfit_id, o.outfit_name
+       HAVING COUNT(oi.clothing_id) = 1`,
+      [req.user.userId, id]
     );
 
+    await conn.beginTransaction();
+    await conn.query(
+      'DELETE FROM clothing WHERE clothing_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
+    await conn.query(
+      `DELETE FROM outfit o
+       WHERE NOT EXISTS (
+         SELECT 1 FROM outfit_item oi WHERE oi.outfit_id = o.outfit_id
+       )`
+    );
+    await conn.query(
+      `DELETE FROM tag
+       WHERE tag_type = '自定义'
+         AND NOT EXISTS (
+           SELECT 1 FROM clothing_tag ct WHERE ct.tag_id = tag.tag_id
+         )`
+    );
     await conn.commit();
-    res.json({ code: 0, message: 'ok', data: { id } });
+
+    removeImageFile(existing.image_url);
+
+    res.json({
+      code: 0,
+      message: 'ok',
+      data: { id, deletedOutfits: emptying.map((o) => o.outfit_name) }
+    });
   } catch (err) {
     await conn.rollback();
     next(err);

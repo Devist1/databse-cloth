@@ -8,6 +8,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 DROP VIEW IF EXISTS v_outfit_completion;
 DROP VIEW IF EXISTS v_clothing_summary;
+DROP VIEW IF EXISTS v_clothing_tag_readable;
 DROP PROCEDURE IF EXISTS sp_delete_clothing;
 DROP TABLE IF EXISTS outfit_item;
 DROP TABLE IF EXISTS outfit;
@@ -15,8 +16,17 @@ DROP TABLE IF EXISTS clothing_tag;
 DROP TABLE IF EXISTS tag;
 DROP TABLE IF EXISTS clothing;
 DROP TABLE IF EXISTS category;
+DROP TABLE IF EXISTS users;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+CREATE TABLE users (
+  user_id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE category (
   category_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -28,6 +38,7 @@ CREATE TABLE category (
 
 CREATE TABLE clothing (
   clothing_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
   clothing_name VARCHAR(100) NOT NULL,
   category_id INT NOT NULL,
   brand VARCHAR(80) DEFAULT NULL,
@@ -43,7 +54,11 @@ CREATE TABLE clothing (
     FOREIGN KEY (category_id) REFERENCES category (category_id)
     ON UPDATE CASCADE
     ON DELETE RESTRICT,
+  CONSTRAINT fk_clothing_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE,
   CONSTRAINT chk_clothing_price CHECK (price IS NULL OR price >= 0),
+  INDEX idx_clothing_user (user_id),
   INDEX idx_clothing_category (category_id),
   INDEX idx_clothing_status (status),
   INDEX idx_clothing_name (clothing_name)
@@ -73,10 +88,15 @@ CREATE TABLE clothing_tag (
 
 CREATE TABLE outfit (
   outfit_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
   outfit_name VARCHAR(100) NOT NULL,
   note TEXT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_outfit_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE,
+  INDEX idx_outfit_user (user_id),
   INDEX idx_outfit_name (outfit_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -97,6 +117,7 @@ CREATE TABLE outfit_item (
 CREATE VIEW v_clothing_summary AS
 SELECT
   c.clothing_id,
+  c.user_id,
   c.clothing_name,
   c.category_id,
   cat.category_name,
@@ -115,6 +136,7 @@ INNER JOIN category cat ON c.category_id = cat.category_id
 LEFT JOIN outfit_item oi ON c.clothing_id = oi.clothing_id
 GROUP BY
   c.clothing_id,
+  c.user_id,
   c.clothing_name,
   c.category_id,
   cat.category_name,
@@ -131,17 +153,18 @@ GROUP BY
 CREATE VIEW v_outfit_completion AS
 SELECT
   o.outfit_id,
+  o.user_id,
   o.outfit_name,
   o.note,
   o.created_at,
   o.updated_at,
   COUNT(oi.clothing_id) AS item_count,
-  SUM(CASE WHEN cat.category_name IN ('上衣', '外套') THEN 1 ELSE 0 END) AS top_count,
-  SUM(CASE WHEN cat.category_name IN ('裤装', '裙子') THEN 1 ELSE 0 END) AS bottom_count,
+  SUM(CASE WHEN cat.category_name IN ('上衣', '外套', '连衣裙') THEN 1 ELSE 0 END) AS top_count,
+  SUM(CASE WHEN cat.category_name IN ('裤装', '裙子', '连衣裙') THEN 1 ELSE 0 END) AS bottom_count,
   SUM(CASE WHEN cat.category_name = '鞋子' THEN 1 ELSE 0 END) AS shoe_count,
   CASE
-    WHEN SUM(CASE WHEN cat.category_name IN ('上衣', '外套') THEN 1 ELSE 0 END) > 0
-     AND SUM(CASE WHEN cat.category_name IN ('裤装', '裙子') THEN 1 ELSE 0 END) > 0
+    WHEN SUM(CASE WHEN cat.category_name IN ('上衣', '外套', '连衣裙') THEN 1 ELSE 0 END) > 0
+     AND SUM(CASE WHEN cat.category_name IN ('裤装', '裙子', '连衣裙') THEN 1 ELSE 0 END) > 0
      AND SUM(CASE WHEN cat.category_name = '鞋子' THEN 1 ELSE 0 END) > 0
     THEN 1
     ELSE 0
@@ -152,15 +175,36 @@ LEFT JOIN clothing c ON oi.clothing_id = c.clothing_id
 LEFT JOIN category cat ON c.category_id = cat.category_id
 GROUP BY
   o.outfit_id,
+  o.user_id,
   o.outfit_name,
   o.note,
   o.created_at,
   o.updated_at;
 
+CREATE VIEW v_clothing_tag_readable AS
+SELECT
+  ct.clothing_id,
+  c.clothing_name,
+  ct.tag_id,
+  t.tag_name,
+  t.tag_type
+FROM clothing_tag ct
+INNER JOIN clothing c ON ct.clothing_id = c.clothing_id
+INNER JOIN tag t ON ct.tag_id = t.tag_id;
+
 DELIMITER $$
 
 CREATE TRIGGER trg_clothing_before_insert
 BEFORE INSERT ON clothing
+FOR EACH ROW
+BEGIN
+  IF NEW.price IS NOT NULL AND NEW.price < 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '衣物价格不能为负数';
+  END IF;
+END$$
+
+CREATE TRIGGER trg_clothing_before_update
+BEFORE UPDATE ON clothing
 FOR EACH ROW
 BEGIN
   IF NEW.price IS NOT NULL AND NEW.price < 0 THEN
@@ -177,14 +221,29 @@ BEGIN
   WHERE outfit_id = NEW.outfit_id;
 END$$
 
-CREATE PROCEDURE sp_delete_clothing(IN p_clothing_id INT)
+CREATE TRIGGER trg_outfit_item_after_delete
+AFTER DELETE ON outfit_item
+FOR EACH ROW
 BEGIN
-  DELETE FROM clothing WHERE clothing_id = p_clothing_id;
+  UPDATE outfit
+  SET updated_at = CURRENT_TIMESTAMP
+  WHERE outfit_id = OLD.outfit_id;
+END$$
 
-  DELETE FROM outfit
-  WHERE outfit_id NOT IN (
-    SELECT DISTINCT outfit_id FROM outfit_item
+CREATE PROCEDURE sp_delete_clothing(IN p_clothing_id INT, IN p_user_id INT)
+BEGIN
+  DELETE FROM clothing WHERE clothing_id = p_clothing_id AND user_id = p_user_id;
+
+  DELETE FROM outfit o
+  WHERE NOT EXISTS (
+    SELECT 1 FROM outfit_item oi WHERE oi.outfit_id = o.outfit_id
   );
+
+  DELETE FROM tag
+  WHERE tag_type = '自定义'
+    AND NOT EXISTS (
+      SELECT 1 FROM clothing_tag ct WHERE ct.tag_id = tag.tag_id
+    );
 END$$
 
 DELIMITER ;

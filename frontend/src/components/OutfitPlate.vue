@@ -112,11 +112,11 @@ const slots = computed(() => props.outfit.slots || classifyOutfitSlots(props.out
 const slotColumns = computed(() => [
   {
     key: 'tops',
-    labelCn: '上衣 / 外套',
+    labelCn: '上衣 / 外套 / 连衣裙',
     labelEn: 'Top',
     items: slots.value.tops,
     missingText: '待选上衣',
-    presetCats: ['上衣', '外套']
+    presetCats: ['上衣', '外套', '连衣裙']
   },
   {
     key: 'bottoms',

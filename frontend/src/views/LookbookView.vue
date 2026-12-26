@@ -14,7 +14,7 @@
           <span class="page-subtitle-en">Lookbook</span>
         </div>
         <div class="lookbook-top-actions">
-          <span class="collection-meta">共 {{ outfits.length }} 套</span>
+          <span class="collection-meta">共 {{ total }} 套</span>
           <button type="button" class="btn btn-primary btn-sm" @click="router.push('/outfits/new')">
             <svg class="icon-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -83,6 +83,16 @@
           @delete="handleDelete"
         />
       </div>
+
+      <div v-if="!loading && total > pageSize" class="pagination-bar">
+        <el-pagination
+          layout="prev, pager, next, total"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          @current-change="onPageChange"
+        />
+      </div>
     </section>
   </div>
 </template>
@@ -104,6 +114,9 @@ const router = useRouter();
 const filters = reactive(createEmptyFilters());
 const activeTab = ref('all');
 const outfits = ref([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
 const counts = reactive({ all: 0, completed: 0, incomplete: 0 });
 const loading = ref(false);
 let fetchTimer = null;
@@ -121,10 +134,13 @@ async function fetchOutfits() {
   try {
     const params = {
       ...buildFilterQueryParams(filters),
-      completion: activeTab.value
+      completion: activeTab.value,
+      page: page.value,
+      pageSize: pageSize.value
     };
     const data = await outfitsApi.list(params);
     outfits.value = data.list || [];
+    total.value = data.total || 0;
     Object.assign(counts, data.counts || { all: 0, completed: 0, incomplete: 0 });
   } catch (err) {
     ElMessage.error(err.message);
@@ -134,17 +150,25 @@ async function fetchOutfits() {
 }
 
 function scheduleFetch() {
+  page.value = 1;
   clearTimeout(fetchTimer);
   fetchTimer = setTimeout(fetchOutfits, 180);
 }
 
 function switchTab(tab) {
   activeTab.value = tab;
+  page.value = 1;
+  fetchOutfits();
+}
+
+function onPageChange(p) {
+  page.value = p;
   fetchOutfits();
 }
 
 function resetFilters() {
   Object.assign(filters, createEmptyFilters());
+  page.value = 1;
   fetchOutfits();
 }
 
@@ -156,6 +180,7 @@ function removePill(pill) {
     const idx = arr.indexOf(pill.value);
     if (idx >= 0) arr.splice(idx, 1);
   }
+  page.value = 1;
   fetchOutfits();
 }
 
@@ -189,3 +214,11 @@ async function handleDelete(outfit) {
 
 onMounted(fetchOutfits);
 </script>
+
+<style scoped>
+.pagination-bar {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+</style>

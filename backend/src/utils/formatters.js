@@ -71,14 +71,17 @@ async function attachTagsToClothes(conn, clothingRows) {
 }
 
 function classifyOutfitSlots(items) {
-  const tops = items.filter((i) => i.category === '上衣' || i.category === '外套');
-  const bottoms = items.filter((i) => i.category === '裤装' || i.category === '裙子');
+  const tops = items.filter((i) => ['上衣', '外套', '连衣裙'].includes(i.category));
+  const bottoms = items.filter((i) => ['裤装', '裙子'].includes(i.category));
   const shoes = items.filter((i) => i.category === '鞋子');
-  const accents = items.filter((i) => i.category === '包包' || i.category === '配饰');
+  const accents = items.filter((i) => ['包包', '配饰'].includes(i.category));
+  const hasDress = items.some((i) => i.category === '连衣裙');
 
   const missing = [];
-  if (tops.length === 0) missing.push('上衣');
-  if (bottoms.length === 0) missing.push('下衣');
+  const topOk = tops.length > 0;
+  const bottomOk = bottoms.length > 0 || hasDress;
+  if (!topOk) missing.push('上衣');
+  if (!bottomOk) missing.push('下衣');
   if (shoes.length === 0) missing.push('鞋子');
 
   return {

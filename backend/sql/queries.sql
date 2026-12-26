@@ -74,3 +74,30 @@ LEFT JOIN clothing c ON cat.category_id = c.category_id
 GROUP BY cat.category_id, cat.category_name
 HAVING COUNT(c.clothing_id) > 0
 ORDER BY garment_count DESC;
+
+-- 可读视图：直接查看「哪件衣物关联了哪个标签」，避免关联表只有两列数字
+SELECT * FROM v_clothing_tag_readable
+ORDER BY clothing_id ASC, tag_id ASC;
+
+-- 连衣裙一件式：连衣裙同时满足上衣 + 下衣，配鞋即算已完成
+SELECT
+  o.outfit_name,
+  IF(o.is_complete = 1, '已完成', '未完成') AS completion_status,
+  o.top_count,
+  o.bottom_count,
+  o.shoe_count
+FROM v_outfit_completion o
+WHERE o.outfit_name = '一件式小黑裙';
+
+-- 某用户（user_id = 1）的全部衣物与穿搭数量
+SELECT
+  u.username,
+  c.clothing_name,
+  cat.category_name,
+  cs.outfit_count
+FROM users u
+INNER JOIN v_clothing_summary cs ON cs.user_id = u.user_id
+INNER JOIN clothing c ON c.clothing_id = cs.clothing_id
+INNER JOIN category cat ON c.category_id = cat.category_id
+WHERE u.user_id = 1
+ORDER BY cat.sort_order ASC;

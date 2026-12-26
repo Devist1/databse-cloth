@@ -10,7 +10,7 @@
 
   <div v-if="loading" class="loading-box">正在加载衣物数据...</div>
 
-  <form v-else class="form-sheet" novalidate @submit.prevent="handleSubmit">
+  <form v-else class="form-sheet" novalidate @submit.prevent="handleSubmit" @paste="onPaste">
     <div class="form-sheet-head">
       <p class="eyebrow">{{ isEdit ? 'Edit Piece' : 'New Piece' }}</p>
       <h1 class="page-title">{{ isEdit ? '编辑衣物' : '新增衣物' }}</h1>
@@ -29,7 +29,7 @@
               <path d="M5 22H23" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
             <span>{{ uploading ? '上传中...' : '上传主图' }}</span>
-            <small>支持 JPG / PNG / WEBP</small>
+            <small>支持 JPG / PNG / WEBP，可直接粘贴图片</small>
           </div>
         </div>
         <input ref="fileInputRef" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onFileSelected" />
@@ -50,26 +50,31 @@
         <div class="field">
           <label class="field-label" for="fCategory">分类<span class="req">*</span></label>
           <select id="fCategory" v-model="form.category" class="select">
-            <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
+            <option v-for="c in categories" :key="c.id" :value="c.name">{{ c.name }}</option>
           </select>
         </div>
 
         <div class="field">
           <label class="field-label" for="fColor">颜色<span class="req">*</span></label>
-          <input id="fColor" v-model="form.color" class="input" type="text" placeholder="例如：白色、米色" />
+          <select id="fColor" v-model="form.color" class="select">
+            <option disabled value="">请选择颜色</option>
+            <optgroup v-for="g in colorOptions" :key="g.name" :label="g.name">
+              <option v-for="c in g.colors" :key="c" :value="c">{{ c }}</option>
+            </optgroup>
+          </select>
         </div>
 
         <div class="field">
           <label class="field-label" for="fSize">尺码</label>
           <select id="fSize" v-model="form.size" class="select">
-            <option v-for="s in SIZES" :key="s" :value="s">{{ s }}</option>
+            <option v-for="s in sizeOptions" :key="s" :value="s">{{ s }}</option>
           </select>
         </div>
 
         <div class="field">
           <label class="field-label" for="fStatus">状态</label>
           <select id="fStatus" v-model="form.status" class="select">
-            <option v-for="s in STATUSES" :key="s" :value="s">{{ s }}</option>
+            <option v-for="s in statuses" :key="s" :value="s">{{ s }}</option>
           </select>
         </div>
 
@@ -80,29 +85,44 @@
 
         <div class="field">
           <label class="field-label" for="fPrice">价格（元）</label>
-          <input id="fPrice" v-model="form.price" class="input" type="number" min="0" step="1" placeholder="可选" />
+          <input id="fPrice" v-model="form.price" class="input" type="number" min="0" step="0.01" placeholder="可选，支持小数" />
         </div>
       </div>
     </div>
 
     <div class="form-tags-block">
-      <div v-for="(group, key) in TAG_GROUPS" :key="key" class="tag-selector-row">
-        <span class="field-label">{{ group.label }}标签<span v-if="key === 'season'" class="req">*</span></span>
+      <div v-for="grp in presetTagGroups" :key="grp.key" class="tag-selector-row">
+        <span class="field-label">{{ grp.label }}标签<span v-if="grp.key === 'season'" class="req">*</span></span>
         <div class="chip-list">
           <button
-            v-for="opt in group.options"
+            v-for="opt in grp.options"
             :key="opt"
             type="button"
             class="chip"
-            :class="{ 'is-selected': form[group.prop].includes(opt) }"
-            @click="toggleTag(group.prop, opt)"
+            :class="{ 'is-selected': form[grp.prop].includes(opt) }"
+            @click="toggleTag(grp.prop, opt)"
           >{{ opt }}</button>
         </div>
       </div>
 
+      <div class="tag-selector-row">
+        <span class="field-label">自定义标签</span>
+        <div class="chip-list">
+          <button
+            v-for="opt in customOptions"
+            :key="opt"
+            type="button"
+            class="chip"
+            :class="{ 'is-selected': form.customTags.includes(opt) }"
+            @click="toggleTag('customTags', opt)"
+          >{{ opt }}</button>
+          <span v-if="customOptions.length === 0" class="filter-empty">暂无已有自定义标签</span>
+        </div>
+      </div>
+
       <div class="field">
-        <label class="field-label" for="fCustomTags">自定义标签</label>
-        <input id="fCustomTags" v-model="form.customTagsText" class="input" type="text" placeholder="多个标签请用逗号分隔，例如：百褶，学院感" />
+        <label class="field-label" for="fCustomTags">新增自定义标签</label>
+        <input id="fCustomTags" v-model="form.customTagsText" class="input" type="text" placeholder="多个标签请用逗号分隔，例如：法式，垂坠" />
       </div>
 
       <div class="field">
@@ -121,11 +141,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { clothesApi, metaApi } from '../api';
-import { CATEGORIES, SIZES, STATUSES, TAG_GROUPS } from '../constants/options';
+import { ALL_COLORS, COLOR_GROUPS, TAG_GROUP_META, getSizesByCategory } from '../constants/options';
+import { useMeta } from '../composables/useMeta';
 
 const route = useRoute();
 const router = useRouter();
@@ -137,9 +158,11 @@ const submitting = ref(false);
 const errorMsg = ref('');
 const fileInputRef = ref(null);
 
+const { categories, statuses, tagGroups, loadMeta } = useMeta();
+
 const form = reactive({
   name: '',
-  category: '上衣',
+  category: '',
   color: '',
   size: 'M',
   brand: '',
@@ -150,8 +173,28 @@ const form = reactive({
   styleTags: [],
   occasionTags: [],
   preferenceTags: [],
+  customTags: [],
   customTagsText: '',
   description: ''
+});
+
+const presetTagGroups = computed(() =>
+  TAG_GROUP_META.filter((g) => g.key !== 'custom').map((g) => ({
+    ...g,
+    options: tagGroups.value[g.key] || []
+  }))
+);
+
+const customOptions = computed(() => tagGroups.value.custom || []);
+
+const sizeOptions = computed(() => getSizesByCategory(form.category));
+
+const colorOptions = computed(() => {
+  const groups = [...COLOR_GROUPS];
+  if (form.color && !ALL_COLORS.includes(form.color)) {
+    groups.push({ name: '其他', colors: [form.color] });
+  }
+  return groups;
 });
 
 function toggleTag(prop, val) {
@@ -165,9 +208,7 @@ function triggerFileInput() {
   fileInputRef.value?.click();
 }
 
-async function onFileSelected(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
+async function uploadFile(file) {
   uploading.value = true;
   try {
     const res = await metaApi.uploadImage(file);
@@ -177,7 +218,27 @@ async function onFileSelected(e) {
     ElMessage.error(err.message);
   } finally {
     uploading.value = false;
-    e.target.value = '';
+  }
+}
+
+function onFileSelected(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  uploadFile(file);
+  e.target.value = '';
+}
+
+async function onPaste(e) {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) {
+      const file = it.getAsFile();
+      if (file) {
+        await uploadFile(file);
+        return;
+      }
+    }
   }
 }
 
@@ -192,8 +253,8 @@ async function handleSubmit() {
     errorMsg.value = '请填写衣物名称。';
     return;
   }
-  if (!form.color.trim()) {
-    errorMsg.value = '请填写衣物颜色。';
+  if (!form.color) {
+    errorMsg.value = '请选择衣物颜色。';
     return;
   }
   if (form.seasonTags.length === 0) {
@@ -202,18 +263,16 @@ async function handleSubmit() {
   }
 
   const customTags = Array.from(
-    new Set(
-      form.customTagsText
-        .split(/[,，、\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    )
+    new Set([
+      ...form.customTags,
+      ...form.customTagsText.split(/[,，、\s]+/).map((s) => s.trim()).filter(Boolean)
+    ])
   );
 
   const payload = {
     name: form.name.trim(),
     category: form.category,
-    color: form.color.trim(),
+    color: form.color,
     size: form.size,
     brand: form.brand.trim(),
     price: form.price === '' ? '' : Number(form.price),
@@ -245,7 +304,24 @@ async function handleSubmit() {
   }
 }
 
+watch(
+  () => form.category,
+  (cat) => {
+    const options = getSizesByCategory(cat);
+    if (!options.includes(form.size)) {
+      form.size = options[0] || 'M';
+    }
+  }
+);
+
 onMounted(async () => {
+  await loadMeta();
+  if (!form.category) {
+    form.category = categories.value[0]?.name || '上衣';
+    form.size = getSizesByCategory(form.category)[0] || 'M';
+  }
+  if (statuses.value[0]) form.status = form.status || statuses.value[0];
+
   if (!isEdit.value) return;
   loading.value = true;
   try {
@@ -257,13 +333,14 @@ onMounted(async () => {
       size: data.size || 'M',
       brand: data.brand || '',
       price: data.price !== '' && data.price !== null ? String(data.price) : '',
-      status: data.status || '在衣橱',
+      status: data.status || statuses.value[0] || '在衣橱',
       imageUrl: data.imageUrl || '',
       seasonTags: [...(data.seasonTags || [])],
       styleTags: [...(data.styleTags || [])],
       occasionTags: [...(data.occasionTags || [])],
       preferenceTags: [...(data.preferenceTags || [])],
-      customTagsText: (data.customTags || []).join('，'),
+      customTags: [...(data.customTags || [])],
+      customTagsText: '',
       description: data.description || ''
     });
   } catch (err) {

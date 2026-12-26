@@ -1,8 +1,17 @@
 import axios from 'axios';
+import { getToken, logout } from '../utils/auth';
 
 const http = axios.create({
   baseURL: '/api',
   timeout: 15000
+});
+
+http.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 http.interceptors.response.use(
@@ -14,6 +23,12 @@ http.interceptors.response.use(
     return payload ? payload.data : response.data;
   },
   (error) => {
+    if (error?.response?.status === 401) {
+      logout();
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.href = '/login';
+      }
+    }
     const msg =
       error?.response?.data?.message ||
       error?.message ||
@@ -21,6 +36,18 @@ http.interceptors.response.use(
     return Promise.reject(new Error(msg));
   }
 );
+
+export const authApi = {
+  login(data) {
+    return http.post('/auth/login', data);
+  },
+  register(data) {
+    return http.post('/auth/register', data);
+  },
+  me() {
+    return http.get('/auth/me');
+  }
+};
 
 export const clothesApi = {
   list(params = {}) {
@@ -67,6 +94,30 @@ export const metaApi = {
   },
   tags(type) {
     return http.get('/tags', { params: type ? { type } : {} });
+  },
+  statuses() {
+    return http.get('/statuses');
+  },
+  createCategory(data) {
+    return http.post('/categories', data);
+  },
+  updateCategory(id, data) {
+    return http.put(`/categories/${id}`, data);
+  },
+  deleteCategory(id) {
+    return http.delete(`/categories/${id}`);
+  },
+  createTag(data) {
+    return http.post('/tags', data);
+  },
+  updateTag(id, data) {
+    return http.put(`/tags/${id}`, data);
+  },
+  deleteTag(id) {
+    return http.delete(`/tags/${id}`);
+  },
+  mergeTags(data) {
+    return http.post('/tags/merge', data);
   },
   uploadImage(file) {
     const formData = new FormData();

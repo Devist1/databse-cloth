@@ -29,10 +29,14 @@ router.get('/', async (req, res, next) => {
     const styleTags = parseCsvParam(req.query.styleTags);
     const occasionTags = parseCsvParam(req.query.occasionTags);
     const preferenceTags = parseCsvParam(req.query.preferenceTags);
+    const customTags = parseCsvParam(req.query.customTags);
     const statuses = parseCsvParam(req.query.statuses);
 
     const where = [];
     const params = [];
+
+    where.push('vo.user_id = ?');
+    params.push(req.user.userId);
 
     if (keyword) {
       where.push(
@@ -77,6 +81,7 @@ router.get('/', async (req, res, next) => {
     appendOutfitTagCondition(where, params, styleTags, '风格');
     appendOutfitTagCondition(where, params, occasionTags, '场合');
     appendOutfitTagCondition(where, params, preferenceTags, '喜欢程度');
+    appendOutfitTagCondition(where, params, customTags, '自定义');
 
     if (statuses.length) {
       const ph = statuses.map(() => '?').join(',');
@@ -91,7 +96,7 @@ router.get('/', async (req, res, next) => {
       params.push(...statuses);
     }
 
-    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const whereClause = `WHERE ${where.join(' AND ')}`;
     const [rows] = await pool.query(
       `SELECT vo.*
        FROM v_outfit_completion vo
@@ -104,15 +109,24 @@ router.get('/', async (req, res, next) => {
     const completedCount = allHydrated.filter((o) => o.isComplete).length;
     const incompleteCount = allHydrated.length - completedCount;
 
-    let list = allHydrated;
-    if (completion === 'completed') list = allHydrated.filter((o) => o.isComplete);
-    else if (completion === 'incomplete') list = allHydrated.filter((o) => !o.isComplete);
+    let filtered = allHydrated;
+    if (completion === 'completed') filtered = allHydrated.filter((o) => o.isComplete);
+    else if (completion === 'incomplete') filtered = allHydrated.filter((o) => !o.isComplete);
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 10));
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    const list = filtered.slice(start, start + pageSize);
 
     res.json({
       code: 0,
       message: 'ok',
       data: {
         list,
+        total,
+        page,
+        pageSize,
         counts: {
           all: allHydrated.length,
           completed: completedCount,
@@ -133,7 +147,10 @@ router.get('/:id', async (req, res, next) => {
       return;
     }
 
-    const [rows] = await pool.query('SELECT * FROM outfit WHERE outfit_id = ?', [id]);
+    const [rows] = await pool.query(
+      'SELECT * FROM outfit WHERE outfit_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     if (!rows.length) {
       res.status(404).json({ code: 404, message: '搭配方案不存在' });
       return;
@@ -171,8 +188,8 @@ router.post('/', async (req, res, next) => {
 
     const placeholders = itemIds.map(() => '?').join(',');
     const [validRows] = await conn.query(
-      `SELECT clothing_id FROM clothing WHERE clothing_id IN (${placeholders})`,
-      itemIds
+      `SELECT clothing_id FROM clothing WHERE clothing_id IN (${placeholders}) AND user_id = ?`,
+      [...itemIds, req.user.userId]
     );
     if (validRows.length !== itemIds.length) {
       res.status(400).json({ code: 400, message: '所选衣物中存在无效记录' });
@@ -182,8 +199,8 @@ router.post('/', async (req, res, next) => {
     await conn.beginTransaction();
 
     const [insertRes] = await conn.query(
-      'INSERT INTO outfit (outfit_name, note) VALUES (?, ?)',
-      [name, note]
+      'INSERT INTO outfit (user_id, outfit_name, note) VALUES (?, ?, ?)',
+      [req.user.userId, name, note]
     );
     const outfitId = insertRes.insertId;
 
@@ -196,7 +213,10 @@ router.post('/', async (req, res, next) => {
 
     await conn.commit();
 
-    const [rows] = await pool.query('SELECT * FROM outfit WHERE outfit_id = ?', [outfitId]);
+    const [rows] = await pool.query(
+      'SELECT * FROM outfit WHERE outfit_id = ? AND user_id = ?',
+      [outfitId, req.user.userId]
+    );
     const [created] = await hydrateOutfits(pool, rows);
     res.status(201).json({ code: 0, message: 'ok', data: created });
   } catch (err) {
@@ -229,7 +249,10 @@ router.put('/:id', async (req, res, next) => {
       return;
     }
 
-    const [[existing]] = await conn.query('SELECT outfit_id FROM outfit WHERE outfit_id = ?', [id]);
+    const [[existing]] = await conn.query(
+      'SELECT outfit_id FROM outfit WHERE outfit_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     if (!existing) {
       res.status(404).json({ code: 404, message: '搭配方案不存在' });
       return;
@@ -237,8 +260,8 @@ router.put('/:id', async (req, res, next) => {
 
     const placeholders = itemIds.map(() => '?').join(',');
     const [validRows] = await conn.query(
-      `SELECT clothing_id FROM clothing WHERE clothing_id IN (${placeholders})`,
-      itemIds
+      `SELECT clothing_id FROM clothing WHERE clothing_id IN (${placeholders}) AND user_id = ?`,
+      [...itemIds, req.user.userId]
     );
     if (validRows.length !== itemIds.length) {
       res.status(400).json({ code: 400, message: '所选衣物中存在无效记录' });
@@ -248,8 +271,8 @@ router.put('/:id', async (req, res, next) => {
     await conn.beginTransaction();
 
     await conn.query(
-      'UPDATE outfit SET outfit_name = ?, note = ? WHERE outfit_id = ?',
-      [name, note, id]
+      'UPDATE outfit SET outfit_name = ?, note = ? WHERE outfit_id = ? AND user_id = ?',
+      [name, note, id, req.user.userId]
     );
     await conn.query('DELETE FROM outfit_item WHERE outfit_id = ?', [id]);
 
@@ -262,7 +285,10 @@ router.put('/:id', async (req, res, next) => {
 
     await conn.commit();
 
-    const [rows] = await pool.query('SELECT * FROM outfit WHERE outfit_id = ?', [id]);
+    const [rows] = await pool.query(
+      'SELECT * FROM outfit WHERE outfit_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     const [updated] = await hydrateOutfits(pool, rows);
     res.json({ code: 0, message: 'ok', data: updated });
   } catch (err) {
@@ -281,7 +307,10 @@ router.delete('/:id', async (req, res, next) => {
       return;
     }
 
-    const [delRes] = await pool.query('DELETE FROM outfit WHERE outfit_id = ?', [id]);
+    const [delRes] = await pool.query(
+      'DELETE FROM outfit WHERE outfit_id = ? AND user_id = ?',
+      [id, req.user.userId]
+    );
     if (delRes.affectedRows === 0) {
       res.status(404).json({ code: 404, message: '搭配方案不存在' });
       return;

@@ -35,17 +35,17 @@
       <div class="filter-group-label"><strong>分类</strong><em>Category</em></div>
       <div class="chip-list">
         <button
-          v-for="cat in CATEGORIES"
-          :key="cat"
+          v-for="cat in categories"
+          :key="cat.name"
           type="button"
           class="chip"
-          :class="{ 'is-selected': filters.categories.includes(cat) }"
-          @click="toggle('categories', cat)"
-        >{{ cat }}</button>
+          :class="{ 'is-selected': filters.categories.includes(cat.name) }"
+          @click="toggle('categories', cat.name)"
+        >{{ cat.name }}</button>
       </div>
     </div>
 
-    <div v-for="(group, key) in TAG_GROUPS" :key="key" class="filter-group">
+    <div v-for="group in tagGroupRows" :key="group.key" class="filter-group">
       <div class="filter-group-label"><strong>{{ group.label }}</strong><em>{{ group.en }}</em></div>
       <div class="chip-list">
         <button
@@ -53,9 +53,24 @@
           :key="opt"
           type="button"
           class="chip"
-          :class="{ 'is-selected': filters[key].includes(opt) }"
-          @click="toggle(key, opt)"
+          :class="{ 'is-selected': filters[group.key].includes(opt) }"
+          @click="toggle(group.key, opt)"
         >{{ opt }}</button>
+        <span v-if="group.options.length === 0" class="filter-empty">{{ group.key === 'custom' ? '暂无自定义标签' : '加载中…' }}</span>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <div class="filter-group-label"><strong>色系</strong><em>Color</em></div>
+      <div class="chip-list">
+        <button
+          v-for="g in COLOR_GROUPS"
+          :key="g.name"
+          type="button"
+          class="chip"
+          :class="{ 'is-selected': filters.colors.includes(g.name) }"
+          @click="toggle('colors', g.name)"
+        >{{ g.name }}</button>
       </div>
     </div>
 
@@ -63,7 +78,7 @@
       <div class="filter-group-label"><strong>状态</strong><em>Status</em></div>
       <div class="chip-list">
         <button
-          v-for="st in STATUSES"
+          v-for="st in statuses"
           :key="st"
           type="button"
           class="chip"
@@ -76,8 +91,9 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
-import { CATEGORIES, STATUSES, TAG_GROUPS, hasActiveFilters } from '../constants/options';
+import { computed, onMounted, ref } from 'vue';
+import { COLOR_GROUPS, TAG_GROUP_META, hasActiveFilters } from '../constants/options';
+import { useMeta } from '../composables/useMeta';
 
 const props = defineProps({
   filters: {
@@ -92,6 +108,12 @@ const props = defineProps({
 
 const emit = defineEmits(['change', 'reset']);
 const composing = ref(false);
+
+const { categories, statuses, tagGroups, loadMeta } = useMeta();
+
+const tagGroupRows = computed(() =>
+  TAG_GROUP_META.map((g) => ({ ...g, options: tagGroups.value[g.key] || [] }))
+);
 
 const active = computed(() => hasActiveFilters(props.filters));
 
@@ -119,4 +141,13 @@ function toggle(group, value) {
   else arr.push(value);
   emit('change');
 }
+
+onMounted(() => loadMeta());
 </script>
+
+<style scoped>
+.filter-empty {
+  font-size: 12px;
+  color: #c0b4aa;
+}
+</style>

@@ -3,7 +3,9 @@ const cors = require('cors');
 const path = require('path');
 const multer = require('multer');
 const pool = require('./config/db');
+const { authRequired } = require('./config/auth');
 const metaRouter = require('./routes/meta');
+const authRouter = require('./routes/auth');
 const uploadRouter = require('./routes/upload');
 const clothesRouter = require('./routes/clothes');
 const outfitsRouter = require('./routes/outfits');
@@ -29,10 +31,11 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+app.use('/api/auth', authRouter);
 app.use('/api', metaRouter);
-app.use('/api/upload', uploadRouter);
-app.use('/api/clothes', clothesRouter);
-app.use('/api/outfits', outfitsRouter);
+app.use('/api/upload', authRequired, uploadRouter);
+app.use('/api/clothes', authRequired, clothesRouter);
+app.use('/api/outfits', authRequired, outfitsRouter);
 
 app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError) {

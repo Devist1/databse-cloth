@@ -179,7 +179,7 @@ const selectedItems = computed(() =>
 const slots = computed(() => classifyOutfitSlots(selectedItems.value));
 
 const stageColumns = computed(() => [
-  { key: 'tops', labelCn: '上衣 / 外套', labelEn: 'Top', items: slots.value.tops, hint: '从下方点选上衣或外套' },
+  { key: 'tops', labelCn: '上衣 / 外套 / 连衣裙', labelEn: 'Top', items: slots.value.tops, hint: '从下方点选上衣、外套或连衣裙' },
   { key: 'bottoms', labelCn: '下衣', labelEn: 'Bottom', items: slots.value.bottoms, hint: '从下方点选裤装或裙子' },
   { key: 'shoes', labelCn: '鞋子', labelEn: 'Shoes', items: slots.value.shoes, hint: '暂未选定可先存为未完成' }
 ]);
@@ -208,9 +208,9 @@ function removeItem(id) {
 async function fetchCandidates() {
   loadingCandidates.value = true;
   try {
-    const list = await clothesApi.list(buildFilterQueryParams(filters));
-    candidates.value = list;
-    for (const item of list) {
+    const data = await clothesApi.list({ ...buildFilterQueryParams(filters), page: 1, pageSize: 100 });
+    candidates.value = data.list || [];
+    for (const item of candidates.value) {
       if (draft.itemIds.includes(item.id)) {
         selectedMap.set(item.id, item);
       }

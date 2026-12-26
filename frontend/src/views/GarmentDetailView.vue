@@ -168,9 +168,17 @@ function handleFillSlot({ outfitId, categories }) {
 
 async function handleDelete() {
   const related = outfits.value.length;
-  const msg = related > 0
-    ? `确定删除「${item.value.name}」吗？它将同步从 ${related} 套关联穿搭中移除。`
-    : `确定删除「${item.value.name}」吗？删除后无法恢复。`;
+  const emptyOnes = outfits.value.filter((o) => (o.itemIds || []).length === 1);
+
+  let msg;
+  if (emptyOnes.length > 0) {
+    const names = emptyOnes.map((o) => `「${o.name}」`).join('、');
+    msg = `确定删除「${item.value.name}」吗？${names} 只包含这一件单品，删除后这 ${emptyOnes.length} 套搭配会被一并删除；其余关联搭配将仅移除该单品。`;
+  } else if (related > 0) {
+    msg = `确定删除「${item.value.name}」吗？它将同步从 ${related} 套关联穿搭中移除。`;
+  } else {
+    msg = `确定删除「${item.value.name}」吗？删除后无法恢复。`;
+  }
 
   try {
     await ElMessageBox.confirm(msg, '删除衣物', {

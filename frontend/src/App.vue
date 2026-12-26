@@ -1,5 +1,5 @@
 <template>
-  <header class="site-header">
+  <header v-if="!isLoginPage" class="site-header">
     <div class="header-inner">
       <router-link to="/closet" class="brand">
         <svg class="brand-mark" viewBox="0 0 28 20" fill="none" aria-hidden="true">
@@ -26,32 +26,68 @@
         </router-link>
       </nav>
 
-      <div>
+      <div class="header-actions">
+        <router-link to="/manage" class="btn btn-outline">管理</router-link>
         <button type="button" class="btn btn-primary" @click="router.push('/clothes/new')">
           <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
           </svg>
           <span>新增衣物</span>
         </button>
+        <span class="user-chip">{{ user?.username || '' }}</span>
+        <button type="button" class="btn btn-outline" @click="handleLogout">退出</button>
       </div>
     </div>
   </header>
 
-  <main class="app-main">
+  <main v-if="!isLoginPage" class="app-main">
     <router-view />
   </main>
+  <router-view v-else />
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { getUser, logout } from './utils/auth';
 
 const route = useRoute();
 const router = useRouter();
+const user = ref(getUser());
+
+watch(
+  () => route.fullPath,
+  () => {
+    user.value = getUser();
+  }
+);
+
+const isLoginPage = computed(() => route.name === 'login');
 
 const isLookbookActive = computed(() =>
   ['lookbook', 'outfit-new', 'outfit-edit'].includes(route.name)
 );
 
 const isClosetActive = computed(() => !isLookbookActive.value);
+
+function handleLogout() {
+  logout();
+  router.replace('/login');
+}
 </script>
+
+<style scoped>
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-chip {
+  font-size: 13px;
+  color: #6b5d55;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2ece7;
+}
+</style>

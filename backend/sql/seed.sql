@@ -1,13 +1,17 @@
 USE wardrobe_db;
 
+INSERT INTO users (user_id, username, password_hash) VALUES
+  (1, 'admin', '$2b$10$DnFLxNlp52AzgFYUzFFNyO/V.oa6wRJEHjgaSnZzMQqa5gdjMoq.m');
+
 INSERT INTO category (category_id, category_name, sort_order, status) VALUES
   (1, '上衣', 1, 1),
   (2, '裤装', 2, 1),
   (3, '裙子', 3, 1),
-  (4, '外套', 4, 1),
-  (5, '鞋子', 5, 1),
-  (6, '包包', 6, 1),
-  (7, '配饰', 7, 1);
+  (4, '连衣裙', 4, 1),
+  (5, '外套', 5, 1),
+  (6, '鞋子', 6, 1),
+  (7, '包包', 7, 1),
+  (8, '配饰', 8, 1);
 
 INSERT INTO tag (tag_id, tag_name, tag_type, status) VALUES
   (1, '春季', '季节', 1),
@@ -38,16 +42,17 @@ INSERT INTO tag (tag_id, tag_name, tag_type, status) VALUES
   (26, '银扣', '自定义', 1);
 
 INSERT INTO clothing (
-  clothing_id, clothing_name, category_id, brand, color, size, price, image_url, status, description
+  clothing_id, user_id, clothing_name, category_id, brand, color, size, price, image_url, status, description
 ) VALUES
-  (1, '白色衬衫', 1, 'COS', '白色', 'M', 390.00, '/uploads/clothes/white-shirt.jpg', '在衣橱', '挺括纯棉府绸面料，利落尖领，单穿或叠穿针织开衫都很干净。'),
-  (2, '黑色直筒裤', 2, 'UNIQLO', '黑色', 'M', 299.00, '/uploads/clothes/black-trousers.jpg', '在衣橱', '高腰微垂坠直筒版型，配衬衫或小西装都不易出错。'),
-  (3, '灰色半身裙', 3, 'Maje', '灰色', 'S', 580.00, '/uploads/clothes/grey-skirt.jpg', '在衣橱', '细密羊毛混纺百褶短裙，褶皱利落，搭玛丽珍鞋很有少女感。'),
-  (4, '米色针织开衫', 4, 'Sézane', '米色', 'S', 460.00, '/uploads/clothes/beige-cardigan.jpg', '穿ing', '浅燕麦米色细腻针织，精致贝母扣，早晚温差叠穿刚好。'),
-  (5, '黑色小西装', 4, 'Massimo Dutti', '黑色', 'M', 890.00, '/uploads/clothes/black-blazer.jpg', '在衣橱', '修身单排扣羊毛西装，配灰色百褶裙可以中和正式感。'),
-  (6, '芭蕾粉针织衫', 1, 'Sandro', '浅粉色', 'S', 520.00, '/uploads/clothes/pink-knit.jpg', '清洗ing', '低饱和浅芭蕾粉罗纹针织，领口系带细节柔和不甜腻。'),
-  (7, '酒红玛丽珍鞋', 5, 'Repetto', '酒红色', '均码', 780.00, '/uploads/clothes/cherry-mary-janes.jpg', '在衣橱', '樱桃酒红漆皮平底玛丽珍，细搭扣显脚瘦，整套穿搭的点睛色。'),
-  (8, '奶油白腋下包', 6, 'Charles & Keith', '奶白色', '均码', 429.00, '/uploads/clothes/cream-bag.jpg', '在衣橱', '挺括象牙白皮质迷你法棍包，四季百搭，容量足够日常出门。');
+  (1, 1, '白色衬衫', 1, 'COS', '白色', 'M', 390.00, '/uploads/clothes/white-shirt.jpg', '在衣橱', '挺括纯棉府绸面料，利落尖领，单穿或叠穿针织开衫都很干净。'),
+  (2, 1, '黑色直筒裤', 2, 'UNIQLO', '黑色', 'M', 299.00, '/uploads/clothes/black-trousers.jpg', '在衣橱', '高腰微垂坠直筒版型，配衬衫或小西装都不易出错。'),
+  (3, 1, '灰色半身裙', 3, 'Maje', '灰色', 'S', 580.00, '/uploads/clothes/grey-skirt.jpg', '在衣橱', '细密羊毛混纺百褶短裙，褶皱利落，搭玛丽珍鞋很有少女感。'),
+  (4, 1, '米色针织开衫', 5, 'Sézane', '米色', 'S', 460.00, '/uploads/clothes/beige-cardigan.jpg', '穿ing', '浅燕麦米色细腻针织，精致贝母扣，早晚温差叠穿刚好。'),
+  (5, 1, '黑色小西装', 5, 'Massimo Dutti', '黑色', 'M', 890.00, '/uploads/clothes/black-blazer.jpg', '在衣橱', '修身单排扣羊毛西装，配灰色百褶裙可以中和正式感。'),
+  (6, 1, '芭蕾粉针织衫', 1, 'Sandro', '浅粉', 'S', 520.00, '/uploads/clothes/pink-knit.jpg', '清洗ing', '低饱和浅芭蕾粉罗纹针织，领口系带细节柔和不甜腻。'),
+  (7, 1, '酒红玛丽珍鞋', 6, 'Repetto', '酒红', '均码', 780.00, '/uploads/clothes/cherry-mary-janes.jpg', '在衣橱', '樱桃酒红漆皮平底玛丽珍，细搭扣显脚瘦，整套穿搭的点睛色。'),
+  (8, 1, '奶油白腋下包', 7, 'Charles & Keith', '奶白', '均码', 429.00, '/uploads/clothes/cream-bag.jpg', '在衣橱', '挺括象牙白皮质迷你法棍包，四季百搭，容量足够日常出门。'),
+  (9, 1, '黑色吊带连衣裙', 4, 'The Row', '黑色', 'S', 1290.00, NULL, '在衣橱', '简约吊带连身裙，一件式搞定上下衣，配平底或玛丽珍都成立。');
 
 INSERT INTO clothing_tag (clothing_id, tag_id) VALUES
   (1, 1), (1, 3), (1, 5), (1, 6), (1, 10), (1, 11), (1, 14), (1, 17),
@@ -57,16 +62,19 @@ INSERT INTO clothing_tag (clothing_id, tag_id) VALUES
   (5, 1), (5, 3), (5, 4), (5, 6), (5, 8), (5, 11), (5, 12), (5, 14), (5, 22),
   (6, 1), (6, 3), (6, 8), (6, 7), (6, 12), (6, 13), (6, 15), (6, 23),
   (7, 1), (7, 2), (7, 3), (7, 8), (7, 6), (7, 12), (7, 10), (7, 15), (7, 24), (7, 25),
-  (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 8), (8, 12), (8, 13), (8, 10), (8, 14), (8, 26);
+  (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 8), (8, 12), (8, 13), (8, 10), (8, 14), (8, 26),
+  (9, 2), (9, 3), (9, 8), (9, 12), (9, 15), (9, 18), (9, 19);
 
-INSERT INTO outfit (outfit_id, outfit_name, note) VALUES
-  (1, '学院甜酷三件套', '白衬衫叠穿黑西装配百褶裙，酒红玛丽珍提亮整套氛围。'),
-  (2, '芭蕾约会穿搭', '低饱和粉灰配色温柔少女，搭奶油白腋下包轻盈出门。'),
-  (3, '通勤面试基础套', '经典利落黑白通勤框架，还差一双合适的通勤鞋。'),
-  (4, '早秋温柔叠穿', '米色开衫配百褶裙很温柔，还在纠结搭平底鞋还是乐福鞋。');
+INSERT INTO outfit (outfit_id, user_id, outfit_name, note) VALUES
+  (1, 1, '学院甜酷三件套', '白衬衫叠穿黑西装配百褶裙，酒红玛丽珍提亮整套氛围。'),
+  (2, 1, '芭蕾约会穿搭', '低饱和粉灰配色温柔少女，搭奶油白腋下包轻盈出门。'),
+  (3, 1, '通勤面试基础套', '经典利落黑白通勤框架，还差一双合适的通勤鞋。'),
+  (4, 1, '早秋温柔叠穿', '米色开衫配百褶裙很温柔，还在纠结搭平底鞋还是乐福鞋。'),
+  (5, 1, '一件式小黑裙', '黑色吊带连衣裙一件搞定上下衣，配酒红玛丽珍即可出门。');
 
 INSERT INTO outfit_item (outfit_id, clothing_id) VALUES
   (1, 1), (1, 5), (1, 3), (1, 7),
   (2, 6), (2, 3), (2, 7), (2, 8),
   (3, 1), (3, 5), (3, 2),
-  (4, 1), (4, 4), (4, 3);
+  (4, 1), (4, 4), (4, 3),
+  (5, 9), (5, 7);
