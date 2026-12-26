@@ -179,12 +179,14 @@ async function resolveCategoryId(conn, categoryName, categoryId) {
 function validateClothingPayload(body) {
   const name = String(body.name || '').trim();
   const color = String(body.color || '').trim();
+  const imageUrl = String(body.imageUrl || '').trim();
   const seasonTags = Array.isArray(body.seasonTags)
     ? body.seasonTags.map((v) => String(v).trim()).filter(Boolean)
     : [];
   const status = body.status ? String(body.status).trim() : '在衣橱';
 
   if (!name) return '请填写衣物名称';
+  if (!imageUrl) return '请上传衣物主图';
   if (!color) return '请填写衣物颜色';
   if (!seasonTags.length) return '请至少选择一个季节标签';
   if (!VALID_STATUSES.includes(status)) return '衣物状态不合法';

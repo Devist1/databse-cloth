@@ -20,7 +20,7 @@
 
     <div class="form-layout-top">
       <div class="upload-frame">
-        <label class="field-label">衣物主图</label>
+        <label class="field-label">衣物主图<span class="req">*</span></label>
         <div class="upload-preview" :class="{ 'has-image': Boolean(form.imageUrl) }" @click="triggerFileInput">
           <img v-if="form.imageUrl" :src="form.imageUrl" alt="主图预览" />
           <div v-else class="upload-placeholder">
@@ -251,6 +251,10 @@ async function handleSubmit() {
   errorMsg.value = '';
   if (!form.name.trim()) {
     errorMsg.value = '请填写衣物名称。';
+    return;
+  }
+  if (!form.imageUrl) {
+    errorMsg.value = '请上传衣物主图。';
     return;
   }
   if (!form.color) {
