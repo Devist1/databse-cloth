@@ -73,16 +73,17 @@ async function attachTagsToClothes(conn, clothingRows) {
 function classifyOutfitSlots(items) {
   const tops = items.filter((i) => ['上衣', '外套', '连衣裙'].includes(i.category));
   const bottoms = items.filter((i) => ['裤装', '裙子'].includes(i.category));
-  const shoes = items.filter((i) => i.category === '鞋子');
+  const shoes = items.filter((i) => ['鞋子', '袜子'].includes(i.category));
   const accents = items.filter((i) => ['包包', '配饰'].includes(i.category));
   const hasDress = items.some((i) => i.category === '连衣裙');
+  const hasShoes = shoes.some((i) => i.category === '鞋子');
 
   const missing = [];
   const topOk = tops.length > 0;
   const bottomOk = bottoms.length > 0 || hasDress;
   if (!topOk) missing.push('上衣');
   if (!bottomOk) missing.push('下衣');
-  if (shoes.length === 0) missing.push('鞋子');
+  if (!hasShoes) missing.push('鞋子');
 
   return {
     tops,
@@ -157,7 +158,24 @@ async function hydrateOutfits(conn, outfitRows) {
   });
 }
 
-async function syncClothingTags(conn, clothingId, payload) {
+async function ensureTag(conn, name, type, userId) {
+  const ownerId = type === '自定义' ? userId : null;
+  const ownerCond = ownerId === null ? 'user_id IS NULL' : 'user_id = ?';
+  const ownerParams = ownerId === null ? [] : [ownerId];
+  const [[existing]] = await conn.query(
+    `SELECT tag_id FROM tag WHERE tag_name = ? AND tag_type = ? AND ${ownerCond}`,
+    [name, type, ...ownerParams]
+  );
+  if (existing) return existing.tag_id;
+
+  const [r] = await conn.query(
+    'INSERT INTO tag (tag_name, tag_type, status, user_id) VALUES (?, ?, 1, ?)',
+    [name, type, ownerId]
+  );
+  return r.insertId;
+}
+
+async function syncClothingTags(conn, clothingId, payload, userId) {
   await conn.query('DELETE FROM clothing_tag WHERE clothing_id = ?', [clothingId]);
 
   const tagEntries = [];
@@ -177,18 +195,11 @@ async function syncClothingTags(conn, clothingId, payload) {
   pushGroup(payload.customTags, '自定义');
 
   for (const entry of tagEntries) {
-    await conn.query(
-      'INSERT IGNORE INTO tag (tag_name, tag_type, status) VALUES (?, ?, 1)',
-      [entry.name, entry.type]
-    );
-    const [[tagRow]] = await conn.query(
-      'SELECT tag_id FROM tag WHERE tag_name = ? AND tag_type = ?',
-      [entry.name, entry.type]
-    );
-    if (tagRow) {
+    const tagId = await ensureTag(conn, entry.name, entry.type, userId);
+    if (tagId) {
       await conn.query(
         'INSERT IGNORE INTO clothing_tag (clothing_id, tag_id) VALUES (?, ?)',
-        [clothingId, tagRow.tag_id]
+        [clothingId, tagId]
       );
     }
   }
@@ -200,5 +211,6 @@ module.exports = {
   attachTagsToClothes,
   classifyOutfitSlots,
   hydrateOutfits,
+  ensureTag,
   syncClothingTags
 };

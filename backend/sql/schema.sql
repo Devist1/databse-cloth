@@ -16,6 +16,8 @@ DROP TABLE IF EXISTS clothing_tag;
 DROP TABLE IF EXISTS tag;
 DROP TABLE IF EXISTS clothing;
 DROP TABLE IF EXISTS category;
+DROP TABLE IF EXISTS color_option;
+DROP TABLE IF EXISTS color_group;
 DROP TABLE IF EXISTS users;
 
 SET FOREIGN_KEY_CHECKS = 1;
@@ -34,6 +36,25 @@ CREATE TABLE category (
   sort_order INT NOT NULL DEFAULT 0,
   status TINYINT NOT NULL DEFAULT 1,
   UNIQUE KEY uk_category_name (category_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE color_group (
+  group_id INT AUTO_INCREMENT PRIMARY KEY,
+  group_name VARCHAR(32) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uk_color_group_name (group_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE color_option (
+  color_id INT AUTO_INCREMENT PRIMARY KEY,
+  group_id INT NOT NULL,
+  color_name VARCHAR(40) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uk_color_option_name (color_name),
+  CONSTRAINT fk_color_option_group
+    FOREIGN KEY (group_id) REFERENCES color_group (group_id)
+    ON DELETE CASCADE,
+  INDEX idx_color_option_group (group_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE clothing (
@@ -66,11 +87,16 @@ CREATE TABLE clothing (
 
 CREATE TABLE tag (
   tag_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT DEFAULT NULL COMMENT '预置标签为 NULL（全局共享）；自定义标签归属具体用户',
   tag_name VARCHAR(50) NOT NULL,
   tag_type ENUM('季节', '风格', '场合', '喜欢程度', '自定义') NOT NULL,
   status TINYINT NOT NULL DEFAULT 1,
-  UNIQUE KEY uk_tag_name_type (tag_name, tag_type),
-  INDEX idx_tag_type (tag_type)
+  UNIQUE KEY uk_tag_name_type_user (tag_name, tag_type, user_id),
+  CONSTRAINT fk_tag_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE,
+  INDEX idx_tag_type (tag_type),
+  INDEX idx_tag_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE clothing_tag (
@@ -161,7 +187,7 @@ SELECT
   COUNT(oi.clothing_id) AS item_count,
   SUM(CASE WHEN cat.category_name IN ('上衣', '外套', '连衣裙') THEN 1 ELSE 0 END) AS top_count,
   SUM(CASE WHEN cat.category_name IN ('裤装', '裙子', '连衣裙') THEN 1 ELSE 0 END) AS bottom_count,
-  SUM(CASE WHEN cat.category_name = '鞋子' THEN 1 ELSE 0 END) AS shoe_count,
+  SUM(CASE WHEN cat.category_name IN ('鞋子', '袜子') THEN 1 ELSE 0 END) AS shoe_count,
   CASE
     WHEN SUM(CASE WHEN cat.category_name IN ('上衣', '外套', '连衣裙') THEN 1 ELSE 0 END) > 0
      AND SUM(CASE WHEN cat.category_name IN ('裤装', '裙子', '连衣裙') THEN 1 ELSE 0 END) > 0
@@ -241,6 +267,7 @@ BEGIN
 
   DELETE FROM tag
   WHERE tag_type = '自定义'
+    AND user_id = p_user_id
     AND NOT EXISTS (
       SELECT 1 FROM clothing_tag ct WHERE ct.tag_id = tag.tag_id
     );

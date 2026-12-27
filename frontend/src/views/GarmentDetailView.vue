@@ -128,7 +128,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import GarmentPhoto from '../components/GarmentPhoto.vue';
 import OutfitPlate from '../components/OutfitPlate.vue';
 import { clothesApi } from '../api';
-import { getAllTags, statusBadgeClass } from '../constants/options';
+import { classifyOutfitSlots, getAllTags, statusBadgeClass } from '../constants/options';
 
 const route = useRoute();
 const router = useRouter();
@@ -168,16 +168,33 @@ function handleFillSlot({ outfitId, categories }) {
 
 async function handleDelete() {
   const related = outfits.value.length;
+  const itemId = item.value.id;
   const emptyOnes = outfits.value.filter((o) => (o.itemIds || []).length === 1);
+  const degradeOnes = outfits.value.filter((o) => {
+    const items = o.items || [];
+    if (items.length <= 1) return false;
+    const beforeComplete =
+      typeof o.isComplete === 'boolean' ? o.isComplete : classifyOutfitSlots(items).isComplete;
+    const remaining = items.filter((it) => it.id !== itemId);
+    return beforeComplete && !classifyOutfitSlots(remaining).isComplete;
+  });
 
   let msg;
-  if (emptyOnes.length > 0) {
-    const names = emptyOnes.map((o) => `「${o.name}」`).join('、');
-    msg = `确定删除「${item.value.name}」吗？${names} 只包含这一件单品，删除后这 ${emptyOnes.length} 套搭配会被一并删除；其余关联搭配将仅移除该单品。`;
-  } else if (related > 0) {
-    msg = `确定删除「${item.value.name}」吗？它将同步从 ${related} 套关联穿搭中移除。`;
-  } else {
+  if (related === 0) {
     msg = `确定删除「${item.value.name}」吗？删除后无法恢复。`;
+  } else {
+    const parts = [`确定删除「${item.value.name}」吗？`];
+    if (emptyOnes.length > 0) {
+      const names = emptyOnes.map((o) => `「${o.name}」`).join('、');
+      parts.push(`${names} 只包含这一件单品，删除后这 ${emptyOnes.length} 套搭配会被一并删除；其余关联搭配将仅移除该单品。`);
+    } else {
+      parts.push(`它将同步从 ${related} 套关联穿搭中移除。`);
+    }
+    if (degradeOnes.length > 0) {
+      const names = degradeOnes.map((o) => `「${o.name}」`).join('、');
+      parts.push(`${names} 将因缺少该单品由「已完成」变为「未完成」。`);
+    }
+    msg = parts.join('');
   }
 
   try {
@@ -186,8 +203,15 @@ async function handleDelete() {
       cancelButtonText: '取消',
       type: 'warning'
     });
-    await clothesApi.remove(item.value.id);
-    ElMessage.success(`已删除「${item.value.name}」`);
+    const res = await clothesApi.remove(itemId);
+    let extra = '';
+    if (res?.incompleteOutfits?.length) {
+      extra += `；${res.incompleteOutfits.map((n) => `「${n}」`).join('、')} 已变为未完成`;
+    }
+    if (res?.deletedOutfits?.length) {
+      extra += `；${res.deletedOutfits.map((n) => `「${n}」`).join('、')} 已同步删除`;
+    }
+    ElMessage.success({ message: `已删除「${item.value.name}」${extra}`, duration: extra ? 4500 : 3000 });
     router.replace('/closet');
   } catch (err) {
     if (err !== 'cancel' && err !== 'close') {

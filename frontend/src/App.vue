@@ -27,7 +27,6 @@
       </nav>
 
       <div class="header-actions">
-        <router-link to="/manage" class="btn btn-outline">管理</router-link>
         <button type="button" class="btn btn-primary" @click="router.push('/clothes/new')">
           <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -50,10 +49,12 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getUser, logout } from './utils/auth';
+import { useMeta } from './composables/useMeta';
 
 const route = useRoute();
 const router = useRouter();
 const user = ref(getUser());
+const { invalidateMeta } = useMeta();
 
 watch(
   () => route.fullPath,
@@ -72,6 +73,7 @@ const isClosetActive = computed(() => !isLookbookActive.value);
 
 function handleLogout() {
   logout();
+  invalidateMeta();
   router.replace('/login');
 }
 </script>

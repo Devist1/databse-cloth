@@ -128,11 +128,11 @@ const slotColumns = computed(() => [
   },
   {
     key: 'shoes',
-    labelCn: '鞋子',
+    labelCn: '鞋子 / 袜子',
     labelEn: 'Shoes',
     items: slots.value.shoes,
     missingText: '待选鞋子',
-    presetCats: ['鞋子']
+    presetCats: ['鞋子', '袜子']
   }
 ]);
 

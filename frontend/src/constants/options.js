@@ -1,23 +1,3 @@
-// 色系 -> 颜色（颜色下拉选择与色系筛选共用）
-export const COLOR_GROUPS = [
-  { name: '黑色系', colors: ['黑色', '墨黑'] },
-  { name: '白色系', colors: ['白色', '米白', '奶白', '象牙白'] },
-  { name: '灰色系', colors: ['灰色', '浅灰', '深灰'] },
-  { name: '米棕系', colors: ['米色', '燕麦米', '卡其', '棕色', '驼色'] },
-  { name: '红色系', colors: ['酒红', '正红', '砖红'] },
-  { name: '粉色系', colors: ['浅粉', '芭蕾粉', '樱花粉'] },
-  { name: '蓝绿色系', colors: ['藏蓝', '浅蓝', '牛仔蓝', '军绿', '墨绿'] },
-  { name: '黄色系', colors: ['鹅黄', '焦糖', '杏色'] },
-  { name: '紫色系', colors: ['香芋紫', '深紫'] }
-];
-
-export const ALL_COLORS = COLOR_GROUPS.flatMap((g) => g.colors);
-
-export function getColorsByGroup(groupName) {
-  const g = COLOR_GROUPS.find((x) => x.name === groupName);
-  return g ? g.colors : [];
-}
-
 // 尺码选项按分类联动
 export const SIZE_OPTIONS = {
   上衣: ['XS', 'S', 'M', 'L', 'XL'],
@@ -26,6 +6,7 @@ export const SIZE_OPTIONS = {
   连衣裙: ['XS', 'S', 'M', 'L', 'XL'],
   外套: ['XS', 'S', 'M', 'L', 'XL'],
   鞋子: ['35', '36', '37', '38', '39', '40', '41'],
+  袜子: ['均码'],
   包包: ['小号', '中号', '大号'],
   配饰: ['均码']
 };
@@ -85,7 +66,7 @@ export function buildActivePills(f) {
   return pills;
 }
 
-export function buildFilterQueryParams(f) {
+export function buildFilterQueryParams(f, colorGroups = []) {
   const params = {};
   if (f.keyword.trim()) params.keyword = f.keyword.trim();
   if (f.categories.length) params.categories = f.categories.join(',');
@@ -96,10 +77,56 @@ export function buildFilterQueryParams(f) {
   if (f.custom.length) params.customTags = f.custom.join(',');
   if (f.statuses.length) params.statuses = f.statuses.join(',');
   if (f.colors.length) {
-    const colorNames = f.colors.flatMap((g) => getColorsByGroup(g));
+    const colorNames = f.colors.flatMap((groupName) => {
+      const g = colorGroups.find((x) => x.name === groupName);
+      return g ? (g.colors || []).map((c) => (typeof c === 'string' ? c : c.name)) : [];
+    });
     if (colorNames.length) params.colors = colorNames.join(',');
   }
   return params;
+}
+
+// ---- 列表筛选与 URL 查询参数同步（翻页/刷新/返回后保留筛选条件） ----
+const FILTER_QUERY_KEYS = ['categories', 'season', 'style', 'occasion', 'preference', 'custom', 'colors', 'statuses'];
+
+export function filtersToQuery(filters, page = 1) {
+  const query = {};
+  const keyword = String(filters.keyword || '').trim();
+  if (keyword) query.keyword = keyword;
+  for (const key of FILTER_QUERY_KEYS) {
+    const value = filters[key];
+    if (Array.isArray(value) && value.length) query[key] = value.join(',');
+  }
+  if (page > 1) query.page = String(page);
+  return query;
+}
+
+export function applyQueryToFilters(query, filters) {
+  filters.keyword = typeof query.keyword === 'string' ? query.keyword : '';
+  for (const key of FILTER_QUERY_KEYS) {
+    const raw = Array.isArray(query[key]) ? query[key].join(',') : (query[key] || '');
+    const values = String(raw).split(',').map((s) => s.trim()).filter(Boolean);
+    filters[key].splice(0, filters[key].length, ...values);
+  }
+}
+
+export function parseQueryPage(query) {
+  const p = Number(query.page);
+  return Number.isInteger(p) && p > 0 ? p : 1;
+}
+
+export function isSameQuery(a, b) {
+  const normalize = (obj) => {
+    const out = {};
+    Object.keys(obj || {})
+      .filter((k) => obj[k] !== undefined && obj[k] !== null && obj[k] !== '')
+      .sort()
+      .forEach((k) => {
+        out[k] = String(obj[k]);
+      });
+    return JSON.stringify(out);
+  };
+  return normalize(a) === normalize(b);
 }
 
 export function getAllTags(item) {
@@ -115,16 +142,17 @@ export function getAllTags(item) {
 export function classifyOutfitSlots(items) {
   const tops = items.filter((i) => ['上衣', '外套', '连衣裙'].includes(i.category));
   const bottoms = items.filter((i) => ['裤装', '裙子'].includes(i.category));
-  const shoes = items.filter((i) => i.category === '鞋子');
+  const shoes = items.filter((i) => ['鞋子', '袜子'].includes(i.category));
   const accents = items.filter((i) => ['包包', '配饰'].includes(i.category));
   const hasDress = items.some((i) => i.category === '连衣裙');
+  const hasShoes = shoes.some((i) => i.category === '鞋子');
 
   const missing = [];
   const topOk = tops.length > 0;
   const bottomOk = bottoms.length > 0 || hasDress;
   if (!topOk) missing.push('上衣');
   if (!bottomOk) missing.push('下衣');
-  if (shoes.length === 0) missing.push('鞋子');
+  if (!hasShoes) missing.push('鞋子');
 
   return {
     tops,

@@ -295,10 +295,28 @@ img {
 .filter-rail {
   position: sticky;
   top: calc(var(--header-h) + 24px);
+  max-height: calc(100vh - var(--header-h) - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: 20px;
+}
+
+.filter-rail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.filter-rail::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+
+.filter-rail::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .filter-head {
@@ -581,31 +599,6 @@ img {
 
 .garment-card:hover .card-media img {
   transform: scale(1.03);
-}
-
-.placeholder-frame {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--ink-subtle);
-  padding: 20px;
-}
-
-.placeholder-frame svg {
-  width: 44px;
-  height: 44px;
-  stroke: var(--line-strong);
-}
-
-.placeholder-frame span {
-  font-family: var(--font-serif-en);
-  font-style: italic;
-  font-size: 13px;
-  letter-spacing: 0.06em;
 }
 
 .status-switcher {
@@ -1807,6 +1800,8 @@ img {
   }
   .filter-rail {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
   .detail-photo-col {
     border-right: none;
@@ -1817,4 +1812,9 @@ img {
   .builder-stage {
     padding: 22px 18px;
   }
+}
+
+/* 顶部消息提示仅作展示，不拦截点击，避免遮挡顶部导航（衣橱 / 搭配册） */
+.el-message {
+  pointer-events: none;
 }

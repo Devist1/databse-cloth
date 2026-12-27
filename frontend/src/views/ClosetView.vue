@@ -103,31 +103,36 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import FilterRail from '../components/FilterRail.vue';
 import GarmentPhoto from '../components/GarmentPhoto.vue';
 import { clothesApi } from '../api';
 import {
+  applyQueryToFilters,
   buildActivePills,
   buildFilterQueryParams,
   createEmptyFilters,
+  filtersToQuery,
   getAllTags,
+  isSameQuery,
+  parseQueryPage,
   statusBadgeClass
 } from '../constants/options';
 import { useMeta } from '../composables/useMeta';
 
+const route = useRoute();
 const router = useRouter();
 const filters = reactive(createEmptyFilters());
 const items = ref([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = ref(12);
+const pageSize = ref(9);
 const loading = ref(false);
 let fetchTimer = null;
 
-const { statuses, loadMeta } = useMeta();
+const { statuses, colorGroups, loadMeta } = useMeta();
 
 const activePills = computed(() => buildActivePills(filters));
 
@@ -135,7 +140,7 @@ async function fetchClothes() {
   loading.value = true;
   try {
     const data = await clothesApi.list({
-      ...buildFilterQueryParams(filters),
+      ...buildFilterQueryParams(filters, colorGroups.value),
       page: page.value,
       pageSize: pageSize.value
     });
@@ -148,20 +153,40 @@ async function fetchClothes() {
   }
 }
 
+function currentQuery() {
+  return filtersToQuery(filters, page.value);
+}
+
+function syncQueryToUrl() {
+  const next = currentQuery();
+  if (isSameQuery(next, route.query)) return;
+  router.replace({ path: '/closet', query: next });
+}
+
+function applyFromRoute(q) {
+  applyQueryToFilters(q, filters);
+  page.value = parseQueryPage(q);
+}
+
 function scheduleFetch() {
   page.value = 1;
   clearTimeout(fetchTimer);
-  fetchTimer = setTimeout(fetchClothes, 180);
+  fetchTimer = setTimeout(() => {
+    syncQueryToUrl();
+    fetchClothes();
+  }, 180);
 }
 
 function onPageChange(p) {
   page.value = p;
+  syncQueryToUrl();
   fetchClothes();
 }
 
 function resetFilters() {
   Object.assign(filters, createEmptyFilters());
   page.value = 1;
+  syncQueryToUrl();
   fetchClothes();
 }
 
@@ -174,6 +199,7 @@ function removePill(pill) {
     if (idx >= 0) arr.splice(idx, 1);
   }
   page.value = 1;
+  syncQueryToUrl();
   fetchClothes();
 }
 
@@ -195,10 +221,21 @@ function openDetail(id) {
   router.push(`/clothes/${id}`);
 }
 
-onMounted(() => {
-  loadMeta();
+onMounted(async () => {
+  applyFromRoute(route.query);
+  await loadMeta();
   fetchClothes();
 });
+
+watch(
+  () => route.query,
+  (q) => {
+    if (route.name !== 'closet') return;
+    if (isSameQuery(currentQuery(), q)) return;
+    applyFromRoute(q);
+    fetchClothes();
+  }
+);
 </script>
 
 <style scoped>

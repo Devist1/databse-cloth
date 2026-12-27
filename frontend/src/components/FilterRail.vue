@@ -5,7 +5,10 @@
         <h2>筛选</h2>
         <span>Filter</span>
       </div>
-      <button v-if="active" type="button" class="text-link" @click="$emit('reset')">清空</button>
+      <div class="filter-head-actions">
+        <button v-if="active" type="button" class="text-link" @click="$emit('reset')">清空</button>
+        <router-link to="/manage" class="text-link" title="管理分类、标签与色系">管理</router-link>
+      </div>
     </div>
 
     <div class="search-box">
@@ -64,13 +67,14 @@
       <div class="filter-group-label"><strong>色系</strong><em>Color</em></div>
       <div class="chip-list">
         <button
-          v-for="g in COLOR_GROUPS"
+          v-for="g in colorGroups"
           :key="g.name"
           type="button"
           class="chip"
           :class="{ 'is-selected': filters.colors.includes(g.name) }"
           @click="toggle('colors', g.name)"
         >{{ g.name }}</button>
+        <span v-if="colorGroups.length === 0" class="filter-empty">暂无已配置色系</span>
       </div>
     </div>
 
@@ -92,7 +96,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { COLOR_GROUPS, TAG_GROUP_META, hasActiveFilters } from '../constants/options';
+import { TAG_GROUP_META, hasActiveFilters } from '../constants/options';
 import { useMeta } from '../composables/useMeta';
 
 const props = defineProps({
@@ -109,7 +113,7 @@ const props = defineProps({
 const emit = defineEmits(['change', 'reset']);
 const composing = ref(false);
 
-const { categories, statuses, tagGroups, loadMeta } = useMeta();
+const { categories, statuses, tagGroups, colorGroups, loadMeta } = useMeta();
 
 const tagGroupRows = computed(() =>
   TAG_GROUP_META.map((g) => ({ ...g, options: tagGroups.value[g.key] || [] }))
@@ -146,6 +150,12 @@ onMounted(() => loadMeta());
 </script>
 
 <style scoped>
+.filter-head-actions {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
 .filter-empty {
   font-size: 12px;
   color: #c0b4aa;

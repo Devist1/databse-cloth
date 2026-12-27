@@ -2,7 +2,7 @@
   <div class="manage-page">
     <div class="collection-bar">
       <div class="collection-title-wrap">
-        <h1 class="page-title">分类与标签管理</h1>
+        <h1 class="page-title">分类、标签与色系管理</h1>
         <span class="page-subtitle-en">Manage</span>
       </div>
     </div>
@@ -50,6 +50,35 @@
           <p v-if="grp.items.length === 0" class="empty-hint-inline">（空）</p>
         </div>
       </div>
+    </section>
+
+    <section class="manage-section">
+      <div class="section-header">
+        <div class="section-header-left">
+          <h2 class="section-title">色系与颜色</h2>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" @click="addColorGroup">新增色系</button>
+      </div>
+
+      <div v-for="g in colorGroups" :key="g.id" class="tag-group-block">
+        <div class="color-group-head">
+          <span class="tag-group-label" style="margin-bottom: 0;">{{ g.name }}</span>
+          <div class="manage-actions">
+            <button type="button" class="btn btn-outline btn-sm" @click="addColor(g)">新增颜色</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="renameColorGroup(g)">改名</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" @click="deleteColorGroup(g)">删除</button>
+          </div>
+        </div>
+        <div class="manage-chips">
+          <span v-for="c in g.colors" :key="c.id" class="manage-chip">
+            <span>{{ c.name }}</span>
+            <button type="button" class="chip-btn" title="改名" @click="renameColor(c)">✎</button>
+            <button type="button" class="chip-btn" title="删除" @click="deleteColor(c)">×</button>
+          </span>
+          <p v-if="g.colors.length === 0" class="empty-hint-inline">（空）</p>
+        </div>
+      </div>
+      <p v-if="colorGroups.length === 0" class="empty-hint">暂无色系</p>
     </section>
 
     <el-dialog v-model="mergeVisible" title="合并标签" width="420px">
@@ -106,7 +135,7 @@ import { useMeta } from '../composables/useMeta';
 
 const TAG_TYPES = ['季节', '风格', '场合', '喜欢程度', '自定义'];
 
-const { categories, tagList, loadMeta, invalidateMeta } = useMeta();
+const { categories, tagList, colorGroups, loadMeta, invalidateMeta } = useMeta();
 
 const mergeVisible = ref(false);
 const addTagVisible = ref(false);
@@ -273,6 +302,116 @@ async function doMerge() {
   }
 }
 
+async function addColorGroup() {
+  const { value } = await ElMessageBox.prompt('请输入新色系名称', '新增色系', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    inputPattern: /\S+/,
+    inputErrorMessage: '名称不能为空'
+  }).catch(() => ({}));
+  if (!value) return;
+  try {
+    await metaApi.createColorGroup({ name: value.trim() });
+    ElMessage.success('已新增色系');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    ElMessage.error(err.message);
+  }
+}
+
+async function renameColorGroup(g) {
+  const { value } = await ElMessageBox.prompt('修改色系名称', '改名', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    inputValue: g.name,
+    inputPattern: /\S+/,
+    inputErrorMessage: '名称不能为空'
+  }).catch(() => ({}));
+  if (!value || value.trim() === g.name) return;
+  try {
+    await metaApi.updateColorGroup(g.id, { name: value.trim(), sortOrder: g.sortOrder });
+    ElMessage.success('已改名');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    ElMessage.error(err.message);
+  }
+}
+
+async function deleteColorGroup(g) {
+  try {
+    await ElMessageBox.confirm(`确定删除色系「${g.name}」吗？该色系下的颜色选项会一并删除，已有衣物记录不会被删除。`, '删除色系', {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    await metaApi.deleteColorGroup(g.id);
+    ElMessage.success('已删除色系');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error(err.message || '删除失败');
+    }
+  }
+}
+
+async function addColor(g) {
+  const { value } = await ElMessageBox.prompt(`在「${g.name}」下新增颜色`, '新增颜色', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    inputPattern: /\S+/,
+    inputErrorMessage: '名称不能为空'
+  }).catch(() => ({}));
+  if (!value) return;
+  try {
+    await metaApi.createColor(g.id, { name: value.trim() });
+    ElMessage.success('已新增颜色');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    ElMessage.error(err.message);
+  }
+}
+
+async function renameColor(c) {
+  const { value } = await ElMessageBox.prompt('修改颜色名称（使用该颜色的衣物会同步更新）', '改名', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    inputValue: c.name,
+    inputPattern: /\S+/,
+    inputErrorMessage: '名称不能为空'
+  }).catch(() => ({}));
+  if (!value || value.trim() === c.name) return;
+  try {
+    await metaApi.updateColor(c.id, { name: value.trim() });
+    ElMessage.success('已改名');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    ElMessage.error(err.message);
+  }
+}
+
+async function deleteColor(c) {
+  try {
+    await ElMessageBox.confirm(`确定删除颜色「${c.name}」吗？已有衣物中记录的颜色不会被删除，但新建/编辑时不再提供该选项。`, '删除颜色', {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    await metaApi.deleteColor(c.id);
+    ElMessage.success('已删除颜色');
+    invalidateMeta();
+    await refresh();
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') {
+      ElMessage.error(err.message || '删除失败');
+    }
+  }
+}
+
 onMounted(refresh);
 </script>
 
@@ -330,6 +469,13 @@ onMounted(refresh);
 
 .tag-group-block {
   margin-top: 16px;
+}
+
+.color-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
 }
 
 .tag-group-label {

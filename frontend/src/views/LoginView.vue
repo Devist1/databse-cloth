@@ -54,8 +54,10 @@ import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '../api';
 import { setToken, setUser } from '../utils/auth';
+import { useMeta } from '../composables/useMeta';
 
 const router = useRouter();
+const { invalidateMeta } = useMeta();
 const mode = ref('login');
 const submitting = ref(false);
 const errorMsg = ref('');
@@ -100,6 +102,7 @@ async function handleSubmit() {
 
     setToken(data.token);
     setUser(data.user);
+    invalidateMeta();
     router.replace('/closet');
   } catch (err) {
     errorMsg.value = err.message;

@@ -4,6 +4,7 @@ const {
   VALID_STATUSES,
   parseCsvParam,
   attachTagsToClothes,
+  classifyOutfitSlots,
   hydrateOutfits,
   syncClothingTags
 } = require('../utils/formatters');
@@ -240,7 +241,7 @@ router.post('/', async (req, res, next) => {
     );
 
     const newId = insertRes.insertId;
-    await syncClothingTags(conn, newId, req.body);
+    await syncClothingTags(conn, newId, req.body, req.user.userId);
 
     await conn.commit();
 
@@ -319,7 +320,7 @@ router.put('/:id', async (req, res, next) => {
       ]
     );
 
-    await syncClothingTags(conn, id, req.body);
+    await syncClothingTags(conn, id, req.body, req.user.userId);
 
     await conn.commit();
 
@@ -400,6 +401,26 @@ router.delete('/:id', async (req, res, next) => {
       [req.user.userId, id]
     );
 
+    const [affectedOutfitRows] = await conn.query(
+      `SELECT o.*
+       FROM outfit o
+       INNER JOIN outfit_item oi ON o.outfit_id = oi.outfit_id
+       WHERE oi.clothing_id = ? AND o.user_id = ?`,
+      [id, req.user.userId]
+    );
+    const hydratedOutfits = await hydrateOutfits(conn, affectedOutfitRows);
+    const incompleteOutfits = [];
+    const remainingOutfitIds = [];
+    for (const outfit of hydratedOutfits) {
+      const remainingItems = outfit.items.filter((item) => item.id !== id);
+      if (!remainingItems.length) continue;
+      remainingOutfitIds.push(outfit.id);
+      const slotsAfter = classifyOutfitSlots(remainingItems);
+      if (outfit.isComplete && !slotsAfter.isComplete) {
+        incompleteOutfits.push(outfit.name);
+      }
+    }
+
     await conn.beginTransaction();
     await conn.query(
       'DELETE FROM clothing WHERE clothing_id = ? AND user_id = ?',
@@ -411,12 +432,21 @@ router.delete('/:id', async (req, res, next) => {
          SELECT 1 FROM outfit_item oi WHERE oi.outfit_id = o.outfit_id
        )`
     );
+    if (remainingOutfitIds.length) {
+      const placeholders = remainingOutfitIds.map(() => '?').join(',');
+      await conn.query(
+        `UPDATE outfit SET updated_at = CURRENT_TIMESTAMP WHERE outfit_id IN (${placeholders})`,
+        remainingOutfitIds
+      );
+    }
     await conn.query(
       `DELETE FROM tag
        WHERE tag_type = '自定义'
+         AND user_id = ?
          AND NOT EXISTS (
            SELECT 1 FROM clothing_tag ct WHERE ct.tag_id = tag.tag_id
-         )`
+         )`,
+      [req.user.userId]
     );
     await conn.commit();
 
@@ -425,7 +455,11 @@ router.delete('/:id', async (req, res, next) => {
     res.json({
       code: 0,
       message: 'ok',
-      data: { id, deletedOutfits: emptying.map((o) => o.outfit_name) }
+      data: {
+        id,
+        deletedOutfits: emptying.map((o) => o.outfit_name),
+        incompleteOutfits
+      }
     });
   } catch (err) {
     await conn.rollback();

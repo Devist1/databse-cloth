@@ -98,6 +98,9 @@ export const metaApi = {
   statuses() {
     return http.get('/statuses');
   },
+  colorGroups() {
+    return http.get('/color-groups');
+  },
   createCategory(data) {
     return http.post('/categories', data);
   },
@@ -118,6 +121,24 @@ export const metaApi = {
   },
   mergeTags(data) {
     return http.post('/tags/merge', data);
+  },
+  createColorGroup(data) {
+    return http.post('/color-groups', data);
+  },
+  updateColorGroup(id, data) {
+    return http.put(`/color-groups/${id}`, data);
+  },
+  deleteColorGroup(id) {
+    return http.delete(`/color-groups/${id}`);
+  },
+  createColor(groupId, data) {
+    return http.post(`/color-groups/${groupId}/colors`, data);
+  },
+  updateColor(id, data) {
+    return http.put(`/colors/${id}`, data);
+  },
+  deleteColor(id) {
+    return http.delete(`/colors/${id}`);
   },
   uploadImage(file) {
     const formData = new FormData();

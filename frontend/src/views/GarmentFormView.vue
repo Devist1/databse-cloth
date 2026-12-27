@@ -145,7 +145,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { clothesApi, metaApi } from '../api';
-import { ALL_COLORS, COLOR_GROUPS, TAG_GROUP_META, getSizesByCategory } from '../constants/options';
+import { TAG_GROUP_META, getSizesByCategory } from '../constants/options';
 import { useMeta } from '../composables/useMeta';
 
 const route = useRoute();
@@ -158,7 +158,7 @@ const submitting = ref(false);
 const errorMsg = ref('');
 const fileInputRef = ref(null);
 
-const { categories, statuses, tagGroups, loadMeta } = useMeta();
+const { categories, statuses, tagGroups, colorGroups, loadMeta } = useMeta();
 
 const form = reactive({
   name: '',
@@ -190,8 +190,12 @@ const customOptions = computed(() => tagGroups.value.custom || []);
 const sizeOptions = computed(() => getSizesByCategory(form.category));
 
 const colorOptions = computed(() => {
-  const groups = [...COLOR_GROUPS];
-  if (form.color && !ALL_COLORS.includes(form.color)) {
+  const groups = (colorGroups.value || []).map((g) => ({
+    name: g.name,
+    colors: (g.colors || []).map((c) => (typeof c === 'string' ? c : c.name))
+  }));
+  const allColors = groups.flatMap((g) => g.colors);
+  if (form.color && !allColors.includes(form.color)) {
     groups.push({ name: '其他', colors: [form.color] });
   }
   return groups;

@@ -98,25 +98,32 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import FilterRail from '../components/FilterRail.vue';
 import OutfitPlate from '../components/OutfitPlate.vue';
 import { outfitsApi } from '../api';
 import {
+  applyQueryToFilters,
   buildActivePills,
   buildFilterQueryParams,
-  createEmptyFilters
+  createEmptyFilters,
+  filtersToQuery,
+  isSameQuery,
+  parseQueryPage
 } from '../constants/options';
+import { useMeta } from '../composables/useMeta';
 
+const route = useRoute();
 const router = useRouter();
+const { colorGroups, loadMeta } = useMeta();
 const filters = reactive(createEmptyFilters());
 const activeTab = ref('all');
 const outfits = ref([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(6);
 const counts = reactive({ all: 0, completed: 0, incomplete: 0 });
 const loading = ref(false);
 let fetchTimer = null;
@@ -133,7 +140,7 @@ async function fetchOutfits() {
   loading.value = true;
   try {
     const params = {
-      ...buildFilterQueryParams(filters),
+      ...buildFilterQueryParams(filters, colorGroups.value),
       completion: activeTab.value,
       page: page.value,
       pageSize: pageSize.value
@@ -149,26 +156,51 @@ async function fetchOutfits() {
   }
 }
 
+function currentQuery() {
+  const q = filtersToQuery(filters, page.value);
+  if (activeTab.value !== 'all') q.completion = activeTab.value;
+  return q;
+}
+
+function syncQueryToUrl() {
+  const next = currentQuery();
+  if (isSameQuery(next, route.query)) return;
+  router.replace({ path: '/lookbook', query: next });
+}
+
+function applyFromRoute(q) {
+  applyQueryToFilters(q, filters);
+  page.value = parseQueryPage(q);
+  const comp = String(q.completion || 'all');
+  activeTab.value = ['completed', 'incomplete'].includes(comp) ? comp : 'all';
+}
+
 function scheduleFetch() {
   page.value = 1;
   clearTimeout(fetchTimer);
-  fetchTimer = setTimeout(fetchOutfits, 180);
+  fetchTimer = setTimeout(() => {
+    syncQueryToUrl();
+    fetchOutfits();
+  }, 180);
 }
 
 function switchTab(tab) {
   activeTab.value = tab;
   page.value = 1;
+  syncQueryToUrl();
   fetchOutfits();
 }
 
 function onPageChange(p) {
   page.value = p;
+  syncQueryToUrl();
   fetchOutfits();
 }
 
 function resetFilters() {
   Object.assign(filters, createEmptyFilters());
   page.value = 1;
+  syncQueryToUrl();
   fetchOutfits();
 }
 
@@ -181,6 +213,7 @@ function removePill(pill) {
     if (idx >= 0) arr.splice(idx, 1);
   }
   page.value = 1;
+  syncQueryToUrl();
   fetchOutfits();
 }
 
@@ -212,7 +245,21 @@ async function handleDelete(outfit) {
   }
 }
 
-onMounted(fetchOutfits);
+onMounted(async () => {
+  applyFromRoute(route.query);
+  await loadMeta();
+  fetchOutfits();
+});
+
+watch(
+  () => route.query,
+  (q) => {
+    if (route.name !== 'lookbook') return;
+    if (isSameQuery(currentQuery(), q)) return;
+    applyFromRoute(q);
+    fetchOutfits();
+  }
+);
 </script>
 
 <style scoped>
