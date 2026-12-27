@@ -1,8 +1,7 @@
 USE wardrobe_db;
 
 INSERT INTO users (user_id, username, password_hash) VALUES
-  (1, 'admin', '$2b$10$DnFLxNlp52AzgFYUzFFNyO/V.oa6wRJEHjgaSnZzMQqa5gdjMoq.m'),
-  (2, 'Devist', '$2b$10$DnFLxNlp52AzgFYUzFFNyO/V.oa6wRJEHjgaSnZzMQqa5gdjMoq.m');
+  (1, 'admin', '$2b$10$DnFLxNlp52AzgFYUzFFNyO/V.oa6wRJEHjgaSnZzMQqa5gdjMoq.m');
 
 INSERT INTO category (category_id, category_name, sort_order, status) VALUES
   (1, '上衣', 1, 1),
